@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
-import { ShoppingCart, X } from 'lucide-react'
+import { Plus, X, Trash2 } from 'lucide-react'
 
 const CATEGORIES = [
   { key: 'groceries', label: 'Groceries' },
@@ -67,94 +67,80 @@ export default function BuyList({ session }) {
   const currentCat = CATEGORIES.find(c => c.key === activeTab)
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="px-4 pt-5 pb-3">
-        <h2 className="text-xl font-bold text-gray-800 mb-3 flex items-center gap-2">
-  <ShoppingCart size={22} className="text-indigo-500" /> Buy List
-</h2>
+    <div className="flex-1 overflow-y-auto pb-36 md:pb-10">
+      <div className="max-w-3xl w-full mx-auto px-5 md:px-8 pt-6">
+        {/* Header */}
+        <h2 className="page-title">Buy List</h2>
+        <p className="text-sm font-bold mt-1 mb-5" style={{ color: 'var(--muted)' }}>
+          {unchecked.length === 0 ? `Nothing needed in ${currentCat?.label}` : `${unchecked.length} to get in ${currentCat?.label}`}
+        </p>
 
         {/* Category tabs */}
-        <div className="flex gap-2">
+        <div className="seg mb-4">
           {CATEGORIES.map(cat => (
             <button key={cat.key}
               onClick={() => setActiveTab(cat.key)}
-              className="flex-1 py-2 rounded-xl text-xs font-bold transition"
-              style={{
-                background: activeTab === cat.key ? '#6366f1' : '#f3f4f6',
-                color: activeTab === cat.key ? 'white' : '#6b7280',
-              }}>
+              className={`seg-item !px-2 !text-[13px] ${activeTab === cat.key ? 'active' : ''}`}>
               {cat.label}
             </button>
           ))}
         </div>
-      </div>
 
-      {/* Add new */}
-      <div className="px-4 pb-3">
-        <div className="flex gap-2">
-          <input
-            className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-            placeholder={`Add to ${currentCat?.label}...`}
-            value={newText}
-            onChange={e => setNewText(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && addItem()}
-          />
-          <button onClick={addItem}
-            className="bg-indigo-600 text-white rounded-xl px-4 py-3 font-bold text-lg">
-            +
-          </button>
-        </div>
-      </div>
-
-      {/* List */}
-      <div className="flex-1 overflow-y-auto px-4 pb-24 space-y-2">
-        {activeItems.length === 0 && (
-          <p className="text-center text-gray-300 text-sm pt-8">
-            Nothing here yet — add something above
-          </p>
-        )}
-
-        {/* Unchecked items */}
-        {unchecked.map(item => (
-          <div key={item.id}
-            className="flex items-center gap-3 bg-white rounded-2xl px-4 py-3 shadow-sm">
-            <input type="checkbox"
-              checked={false}
-              onChange={() => toggleItem(item)}
-              className="w-5 h-5 rounded cursor-pointer accent-indigo-500" />
-            <p className="flex-1 text-sm font-semibold text-gray-800">{item.title}</p>
-<button onClick={() => deleteItem(item.id)}
-  className="text-gray-300 hover:text-red-400">
-  <X size={18} />
-</button>
-          </div>
-        ))}
-
-        {/* Checked items */}
-        {checked.length > 0 && (
-          <>
-            <p className="text-xs text-gray-300 uppercase tracking-wide pt-2 pb-1">Checked off</p>
-            {checked.map(item => (
-              <div key={item.id}
-                className="flex items-center gap-3 bg-gray-50 rounded-2xl px-4 py-3">
-                <input type="checkbox"
-                  checked={true}
-                  onChange={() => toggleItem(item)}
-                  className="w-5 h-5 rounded cursor-pointer accent-indigo-500" />
-                <p className="flex-1 text-sm text-gray-300 line-through">{item.title}</p>
-                <button onClick={() => deleteItem(item.id)}
-                  className="text-gray-300 hover:text-red-400 text-lg leading-none">
-                  ×
-                </button>
-              </div>
-            ))}
-            <button onClick={clearChecked}
-              className="w-full py-3 rounded-xl text-sm font-semibold text-red-400 bg-red-50 mt-2">
-              Clear checked
+        {/* Add new */}
+        <div className="card p-3 md:p-4 mb-5">
+          <div className="flex gap-2">
+            <input
+              className="field"
+              placeholder={`Add to ${currentCat?.label}...`}
+              value={newText}
+              onChange={e => setNewText(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && addItem()}
+            />
+            <button onClick={addItem} aria-label="Add item" className="btn btn-primary shrink-0 !px-4">
+              <Plus size={22} strokeWidth={3} />
             </button>
-          </>
-        )}
+          </div>
+        </div>
+
+        {/* List */}
+        <div className="space-y-2.5">
+          {activeItems.length === 0 && (
+            <p className="text-center text-sm font-bold pt-8" style={{ color: 'var(--faint)' }}>
+              Nothing here yet. Add something above.
+            </p>
+          )}
+
+          {unchecked.map(item => (
+            <div key={item.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">
+              <input type="checkbox" className="checkbox" checked={false} onChange={() => toggleItem(item)} />
+              <p className="flex-1 text-[15px] font-bold break-words">{item.title}</p>
+              <button onClick={() => deleteItem(item.id)} aria-label="Delete"
+                className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
+                <X size={18} />
+              </button>
+            </div>
+          ))}
+
+          {checked.length > 0 && (
+            <>
+              <p className="lbl !mb-0 pt-4 pl-1">Checked off</p>
+              {checked.map(item => (
+                <div key={item.id} className="flex items-center gap-3 rounded-3xl pl-4 pr-3 py-3.5"
+                  style={{ background: 'rgba(255,255,255,0.55)' }}>
+                  <input type="checkbox" className="checkbox" checked={true} onChange={() => toggleItem(item)} />
+                  <p className="flex-1 text-[15px] font-bold line-through" style={{ color: 'var(--faint)' }}>{item.title}</p>
+                  <button onClick={() => deleteItem(item.id)} aria-label="Delete"
+                    className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
+                    <X size={18} />
+                  </button>
+                </div>
+              ))}
+              <button onClick={clearChecked} className="btn btn-danger w-full mt-3">
+                <Trash2 size={16} /> Clear checked
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

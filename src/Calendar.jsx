@@ -6,7 +6,8 @@ import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
-import { CalendarDays, Menu, Bell, BellOff, X } from 'lucide-react'
+import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin } from 'lucide-react'
+import { tint, personColor, personInk, personTint } from './theme'
 import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
 const PERSON_COLORS = {
@@ -48,6 +49,21 @@ function formatTime(dateStr) {
   return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+// Date-only strings ("2026-12-15") are calendar days, not UTC instants.
+function parseDay(str) {
+  if (DATE_ONLY.test(str)) {
+    const [y, m, d] = str.split('-').map(Number)
+    return new Date(y, m - 1, d)
+  }
+  return new Date(str)
+}
+
+const pad2 = (n) => String(n).padStart(2, '0')
+const fmtDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+const fmtLocal = (d) => `${fmtDay(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+
 function generateTimeOptions() {
   const times = []
   for (let h = 0; h < 24; h++) {
@@ -62,8 +78,39 @@ function generateTimeOptions() {
 }
 const TIME_OPTIONS = generateTimeOptions()
 
+function eventTimes(event) {
+  const start = event.start ? new Date(event.start) : event.rrule ? new Date(event.rrule.dtstart) : null
+  let end = null
+  if (event.end) end = new Date(event.end)
+  else if (start && event.duration?.milliseconds) end = new Date(start.getTime() + event.duration.milliseconds)
+  return { start, end }
+}
+
+function Switch({ on, onChange }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
+      className="relative w-12 h-7 rounded-full transition shrink-0"
+      style={{ background: on ? 'var(--accent)' : '#dcd8d0' }}>
+      <span className="absolute top-1 w-5 h-5 bg-white rounded-full shadow transition-all"
+        style={{ left: on ? '24px' : '4px' }} />
+    </button>
+  )
+}
+
 // Custom Agenda/List View
 function AgendaView({ events, onEventClick, onDateClick, weather }) {
+  // The edit form wants local "YYYY-MM-DDTHH:mm" strings for the occurrence that was tapped.
+  const toEditable = (event, date) => {
+    if (event.allDay) {
+      const endDay = event.end ? parseDay(event.end) : null
+      return { ...event, startStr: fmtDay(date), endStr: endDay ? fmtDay(endDay) : '' }
+    }
+    const { start, end } = eventTimes(event)
+    const occStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), start.getHours(), start.getMinutes())
+    const occEnd = end ? new Date(occStart.getTime() + (end - start)) : null
+    return { ...event, startStr: fmtLocal(occStart), endStr: occEnd ? fmtLocal(occEnd) : '' }
+  }
+
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const days = []
@@ -77,13 +124,13 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
   return events.filter(e => {
     // Handle regular events
     if (e.start) {
-      const start = new Date(e.start)
+      const start = parseDay(e.start)
       start.setHours(0, 0, 0, 0)
       return start.getTime() === date.getTime()
     }
     // Handle rrule recurring events
     if (e.rrule) {
-      const dtstart = new Date(e.rrule.dtstart)
+      const dtstart = parseDay(e.rrule.dtstart)
       dtstart.setHours(0, 0, 0, 0)
       // Check if this date matches the recurrence pattern
       if (date < dtstart) return false
@@ -98,17 +145,10 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
   }).sort((a, b) => {
     const aTime = a.start ? new Date(a.start) : new Date(a.rrule?.dtstart)
     const bTime = b.start ? new Date(b.start) : new Date(b.rrule?.dtstart)
-    return aTime - bTime
+    // Compare by time of day so repeating events sort with one-off events
+    return (aTime.getHours() * 60 + aTime.getMinutes()) - (bTime.getHours() * 60 + bTime.getMinutes())
   })
 }
-
-  const formatDayHeader = (date) => {
-    const isToday = date.getTime() === today.getTime()
-    const dayName = date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()
-    const dayNum = date.getDate()
-    const month = date.toLocaleDateString('en-US', { month: 'short' })
-    return { dayName, dayNum, month, isToday }
-  }
 
   const getWeatherForDay = (date) => {
     const dateStr = date.getFullYear() + '-' +
@@ -117,72 +157,93 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
     return weather[dateStr]
   }
 
-  return (
-    <div className="flex-1 overflow-y-auto px-4 pb-32 space-y-3">
-      {days.map((date, i) => {
-        const dayEvents = getEventsForDay(date)
-        const { dayName, dayNum, month, isToday } = formatDayHeader(date)
-        const w = getWeatherForDay(date)
+  // Show today always, and any other day that has something on it
+  const sections = days
+    .map((date, index) => ({ date, index, dayEvents: getEventsForDay(date) }))
+    .filter(s => s.index === 0 || s.dayEvents.length > 0)
 
-        return (
-          <div key={i} className="mb-4">
-            {/* Day header */}
-            <div
-              className="flex items-center justify-between mb-2 cursor-pointer"
-              onClick={() => onDateClick(date)}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`flex flex-col items-center justify-center w-12 h-12 rounded-2xl ${isToday ? 'bg-indigo-500' : 'bg-gray-100'}`}>
-                  <span className={`text-xs font-bold ${isToday ? 'text-white' : 'text-gray-400'}`}>{dayName}</span>
-                  <span className={`text-lg font-bold leading-none ${isToday ? 'text-white' : 'text-gray-700'}`}>{dayNum}</span>
+  const dayTitle = (date, index) => {
+    if (index === 0) return 'Today'
+    if (index === 1) return 'Tomorrow'
+    return date.toLocaleDateString('en-US', { weekday: 'long' })
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto px-5 md:px-8 pb-36 md:pb-10">
+      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 items-start max-w-[1600px] mx-auto">
+        {sections.map(({ date, index, dayEvents }) => {
+          const isToday = index === 0
+          const w = getWeatherForDay(date)
+          return (
+            <section key={index} className="card p-4 md:p-5"
+              style={isToday ? { boxShadow: '0 0 0 2px #dfe2ff, var(--shadow-sm)' } : undefined}>
+              {/* Day header */}
+              <div className="flex items-center justify-between mb-3 cursor-pointer" onClick={() => onDateClick(date)}>
+                <div className="flex items-baseline gap-2">
+                  <h3 className="text-xl font-extrabold tracking-tight"
+                    style={{ color: isToday ? 'var(--accent-ink)' : 'var(--ink)' }}>
+                    {dayTitle(date, index)}
+                  </h3>
+                  <span className="text-sm font-bold" style={{ color: 'var(--muted)' }}>
+                    {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  </span>
                 </div>
-                <span className={`text-sm font-medium ${isToday ? 'text-indigo-500' : 'text-gray-400'}`}>{month}</span>
+                {w && (
+                  <div className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'var(--muted)' }}>
+                    <span>{w.icon}</span>
+                    <span style={{ color: '#e5736f' }}>{w.high}°</span>
+                    <span style={{ color: '#6aa5e8' }}>{w.low}°</span>
+                  </div>
+                )}
               </div>
-              {w && (
-                <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                  <span>{w.icon}</span>
-                  <span className="text-red-400 font-medium">{w.high}°</span>
-                  <span className="text-blue-400">{w.low}°</span>
+
+              {/* Events */}
+              {dayEvents.length === 0 ? (
+                <p className="text-sm font-bold py-3 text-center" style={{ color: 'var(--faint)' }}>Nothing planned today</p>
+              ) : (
+                <div className="space-y-2">
+                  {dayEvents.map(event => {
+                    const person = event.extendedProps?.person
+                    const { start, end } = eventTimes(event)
+                    const ink = personInk(person)
+                    return (
+                      <button
+                        key={event.id}
+                        onClick={() => onEventClick(toEditable(event, date))}
+                        className="w-full text-left flex items-center gap-3 rounded-[20px] py-3 pl-4 pr-3 transition active:scale-[0.99]"
+                        style={{ background: personTint(person, 0.76) }}
+                      >
+                        <span className="w-1.5 self-stretch rounded-full shrink-0" style={{ background: personColor(person) }} />
+                        <div className="flex-1 min-w-0">
+                          <div className="font-extrabold text-[15px] leading-snug break-words" style={{ color: 'var(--ink)' }}>
+                            {event.extendedProps?.rawTitle || event.title}
+                          </div>
+                          <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 text-xs font-bold mt-0.5" style={{ color: ink }}>
+                            <span>
+                              {event.allDay
+                                ? 'All day'
+                                : `${formatTime(start)}${end ? ` – ${formatTime(end)}` : ''}`}
+                            </span>
+                            {event.extendedProps?.location && (
+                              <span className="inline-flex items-center gap-1 min-w-0">
+                                <MapPin size={12} className="shrink-0" />
+                                <span className="truncate">{event.extendedProps.location}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="avatar w-8 h-8 text-xs" style={{ background: personColor(person), color: ink }}>
+                          {getInitial(person)}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
               )}
-            </div>
-
-            {/* Events */}
-            {dayEvents.length === 0 ? (
-              <div className="ml-15 pl-3 text-xs text-gray-300 italic mb-1">No events</div>
-            ) : (
-              <div className="space-y-2 ml-0">
-                {dayEvents.map(event => (
-                  <div
-                    key={event.id}
-                    onClick={() => onEventClick(event)}
-                    className="flex items-center rounded-2xl px-4 py-3 cursor-pointer active:opacity-80"
-                    style={{ backgroundColor: event.backgroundColor + '33', borderLeft: `4px solid ${event.backgroundColor}` }}
-                  >
-                    <div className="flex-1">
-<div className="font-semibold text-gray-800 text-sm">
-  {event.extendedProps?.rawTitle || event.title}
-</div>
-                      {!event.allDay && (
-                        <div className="text-xs text-gray-400 mt-0.5">
-                          {formatTime(event.start)}{event.end ? ` – ${formatTime(event.end)}` : ''}
-                          {event.extendedProps?.location ? ` · ${event.extendedProps.location}` : ''}
-                        </div>
-                      )}
-                    </div>
-                    <div
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ml-3 flex-shrink-0"
-                      style={{ backgroundColor: event.backgroundColor }}
-                    >
-                      {getInitial(event.extendedProps?.person)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
+            </section>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -231,6 +292,8 @@ useEffect(() => {
     const { data } = await supabase.from('events').select('*')
     const expanded = []
     data?.forEach(e => {
+      const startVal = e.all_day ? String(e.start_time).slice(0, 10) : e.start_time
+      const endVal = e.all_day && e.end_time ? String(e.end_time).slice(0, 10) : e.end_time
       const eventObj = {
         id: e.id,
         title: e.title,
@@ -256,7 +319,7 @@ useEffect(() => {
         else if (e.recurrence === 'annually') freq = 'YEARLY'
         eventObj.rrule = {
           freq,
-          dtstart: e.start_time,
+          dtstart: startVal,
           until: e.recurrence_end ? new Date(e.recurrence_end) : undefined,
         }
         eventObj.duration = {
@@ -265,8 +328,8 @@ useEffect(() => {
             : 3600000
         }
       } else {
-        eventObj.start = e.start_time
-        eventObj.end = e.end_time
+        eventObj.start = startVal
+        eventObj.end = endVal
       }
       expanded.push(eventObj)
     })
@@ -379,96 +442,109 @@ useEffect(() => {
   return true
 })
 
+  const todayKey = (() => {
+    const d = new Date()
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  })()
+  const todayWeather = weather[todayKey]
+  const filtersActive = !!(filterPerson || filterCategory)
+
   return (
-    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
 
       {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-5 pb-2">
-        <h1 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-  <CalendarDays size={22} className="text-indigo-500" /> ONeil Family
-</h1>
-        <div className="flex items-center gap-2">
-          <button
-  onClick={toggleAlerts}
-  className="text-xs text-indigo-500 font-semibold border border-indigo-200 rounded-full px-3 py-1 flex items-center gap-1">
-  {pushState === 'on' ? <Bell size={14} /> : <BellOff size={14} />}
-  Alerts {pushState === 'on' ? 'On' : 'Off'}
-</button>
-          <button onClick={() => setShowLegend(!showLegend)}
-            className="text-xs text-indigo-500 font-semibold border border-indigo-200 rounded-full px-3 py-1">
-            {showLegend ? 'Hide' : 'Legend'}
-          </button>
-          <button onClick={() => supabase.auth.signOut()}
-            className="text-xs text-gray-400 hover:text-gray-600">
-            Sign out
-          </button>
+      <div className="px-5 md:px-8 pt-5 md:pt-7 pb-3 shrink-0">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold uppercase tracking-widest" style={{ color: 'var(--accent-ink)' }}>
+              ONeil Family
+            </p>
+            <h1 className="page-title mt-0.5">
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            </h1>
+            {todayWeather && (
+              <p className="text-sm font-bold mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
+                <span>{todayWeather.icon}</span>
+                <span>{todayWeather.high}° / {todayWeather.low}°</span>
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={toggleAlerts} aria-label={pushState === 'on' ? 'Alerts on' : 'Alerts off'}
+              title={pushState === 'on' ? 'Alerts on' : 'Alerts off'}
+              className={`icon-btn ${pushState === 'on' ? 'on' : ''}`}>
+              {pushState === 'on' ? <Bell size={19} /> : <BellOff size={19} />}
+            </button>
+            <button onClick={() => setShowLegend(!showLegend)} aria-label="Filters" title="Filters"
+              className={`icon-btn ${showLegend || filtersActive ? 'on' : ''}`}>
+              <SlidersHorizontal size={19} />
+            </button>
+            <button onClick={() => supabase.auth.signOut()} aria-label="Sign out" title="Sign out" className="icon-btn">
+              <LogOut size={19} />
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Legend */}
-{showLegend && (
-  <div className="px-4 pb-2 space-y-2">
-    <div>
-      <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">People</p>
-      <div className="flex flex-wrap gap-2">
-        {PERSONS.map(p => (
-          <button key={p}
-            onClick={() => setFilterPerson(filterPerson === p ? null : p)}
-            className="text-xs text-white font-semibold px-3 py-1 rounded-full transition"
-            style={{
-              background: PERSON_COLORS[p],
-              opacity: filterPerson && filterPerson !== p ? 0.3 : 1,
-              outline: filterPerson === p ? '2px solid #111' : 'none',
-              outlineOffset: '2px',
-            }}>
-            {label(p)}
+        {/* People */}
+        <div className="flex gap-2 overflow-x-auto pt-4 pb-1 -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap">
+          <button onClick={() => setFilterPerson(null)} className="chip"
+            style={!filterPerson ? { background: 'var(--ink)', color: '#fff' } : { opacity: 0.7 }}>
+            Everyone
           </button>
-        ))}
-      </div>
-    </div>
-    <div>
-      <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">Categories</p>
-      <div className="flex flex-wrap gap-2">
-        {CATEGORIES.map(c => (
-          <button key={c}
-            onClick={() => setFilterCategory(filterCategory === c ? null : c)}
-            className="text-xs text-gray-600 bg-white border border-gray-200 rounded-full px-3 py-1 transition font-medium"
-            style={{
-              opacity: filterCategory && filterCategory !== c ? 0.3 : 1,
-              outline: filterCategory === c ? '2px solid #6366f1' : 'none',
-              outlineOffset: '2px',
-            }}>
-            {label(c)}
-          </button>
-        ))}
-      </div>
-    </div>
-    {(filterPerson || filterCategory) && (
-      <button
-        onClick={() => { setFilterPerson(null); setFilterCategory(null) }}
-        className="text-xs text-red-400 font-semibold">
-        Clear filters
-      </button>
-    )}
-  </div>
-)}
+          {PERSONS.map(p => {
+            const active = filterPerson === p
+            return (
+              <button key={p} onClick={() => setFilterPerson(active ? null : p)} className="chip"
+                style={active
+                  ? { background: personTint(p), color: personInk(p), boxShadow: `inset 0 0 0 2px ${personColor(p)}` }
+                  : { opacity: filterPerson ? 0.55 : 1 }}>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ background: personColor(p) }} />
+                {label(p)}
+              </button>
+            )
+          })}
+        </div>
 
-      {/* View switcher */}
-      <div className="flex gap-2 px-4 pb-3 pt-1">
-        {[
-          { key: 'agenda', label: 'List' },
-          { key: 'timeGridWeek', label: 'Week' },
-          { key: 'dayGridMonth', label: 'Month' },
-        ].map(v => (
-          <button key={v.key} onClick={() => setView(v.key)}
-            className="flex-1 py-2 rounded-xl text-sm font-semibold transition"
-            style={{
-              background: view === v.key ? '#6366f1' : '#e5e7eb',
-              color: view === v.key ? 'white' : '#374151',
-            }}>
-            {v.label}
-          </button>
-        ))}
+        {/* Category filters */}
+        {showLegend && (
+          <div className="card mt-3 p-4">
+            <p className="lbl">Categories</p>
+            <div className="flex flex-wrap gap-2">
+              {CATEGORIES.map(c => {
+                const active = filterCategory === c
+                return (
+                  <button key={c} onClick={() => setFilterCategory(active ? null : c)} className="chip"
+                    style={active
+                      ? { background: tint(CATEGORY_COLORS[c], 0.6), color: 'var(--ink)', boxShadow: `inset 0 0 0 2px ${CATEGORY_COLORS[c]}` }
+                      : { opacity: filterCategory ? 0.55 : 1 }}>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: CATEGORY_COLORS[c] }} />
+                    {label(c)}
+                  </button>
+                )
+              })}
+            </div>
+            {filtersActive && (
+              <button onClick={() => { setFilterPerson(null); setFilterCategory(null) }}
+                className="mt-3 text-sm font-extrabold" style={{ color: 'var(--danger)' }}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* View switcher */}
+        <div className="seg mt-4 md:max-w-sm">
+          {[
+            { key: 'agenda', label: 'List' },
+            { key: 'timeGridWeek', label: 'Week' },
+            { key: 'dayGridMonth', label: 'Month' },
+          ].map(v => (
+            <button key={v.key} onClick={() => setView(v.key)}
+              className={`seg-item ${view === v.key ? 'active' : ''}`}>
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Agenda View */}
@@ -483,39 +559,39 @@ useEffect(() => {
 
       {/* FullCalendar Views */}
       {view !== 'agenda' && (
-        <div className="flex-1 bg-white mx-4 mb-4 rounded-2xl shadow-sm p-2 overflow-hidden">
+        <div className="flex-1 min-h-0 card mx-5 md:mx-8 mb-28 md:mb-6 p-2 md:p-4 overflow-hidden">
           <style>{`
-            .fc { font-family: 'Nunito', sans-serif; }
-            .fc .fc-toolbar { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-            .fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 700; color: #111827; }
-            .fc .fc-button { padding: 4px 10px; font-size: 0.78rem; border-radius: 8px; border: none; background: #f3f4f6; color: #374151; font-weight: 600; }
-            .fc .fc-button:hover { background: #e5e7eb; }
-            .fc .fc-button-primary:not(:disabled).fc-button-active,
-            .fc .fc-today-button { background: #6366f1 !important; color: white !important; }
+            .fc { font-family: 'Nunito', sans-serif; --fc-border-color: #f0ece6; --fc-today-bg-color: #f6f5ff; --fc-page-bg-color: transparent; }
+            .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+            .fc .fc-toolbar-title { font-size: 1.25rem; font-weight: 800; color: #2a2d3e; letter-spacing: -0.01em; }
+            .fc .fc-button { padding: 8px 12px; font-size: 0.8rem; border-radius: 14px; border: none; background: #f3f0eb; color: #555a70; font-weight: 800; box-shadow: none !important; }
+            .fc .fc-button:hover { background: #ebe7e0; }
+            .fc .fc-button:active { transform: scale(0.96); }
+            .fc .fc-today-button { background: #eef0ff !important; color: #4f46e5 !important; }
+            .fc .fc-today-button:disabled { opacity: 0.5; }
             .fc .fc-col-header-cell { border: none; background: transparent; }
-            .fc .fc-col-header-cell-cushion { font-size: 0.72rem; font-weight: 700; padding: 4px 0 2px; text-decoration: none; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; }
-            .fc .fc-col-header { border-bottom: 2px solid #f3f4f6; }
-            .fc .fc-day-today { background: #fafafa !important; }
-            .fc .fc-day-today .fc-col-header-cell-cushion { color: #6366f1 !important; }
-            .fc .fc-timegrid-slot-label { font-size: 0.65rem; color: #d1d5db; font-weight: 500; border: none; padding-right: 6px; vertical-align: top; width: 36px !important; }
-            .fc .fc-timegrid-slot-label-cushion { padding: 0 4px 0 0; }
-            .fc .fc-timegrid-slot { border-color: #f9fafb; height: 40px; }
+            .fc .fc-col-header-cell-cushion { font-size: 0.72rem; font-weight: 800; padding: 6px 0 4px; text-decoration: none; color: #8b90a3; text-transform: uppercase; letter-spacing: 0.08em; }
+            .fc .fc-col-header { border-bottom: 1px solid #f0ece6; }
+            .fc .fc-day-today .fc-col-header-cell-cushion { color: #4f46e5 !important; }
+            .fc .fc-timegrid-slot-label { font-size: 0.68rem; color: #b9bccb; font-weight: 700; border: none; padding-right: 6px; vertical-align: top; }
+            .fc .fc-timegrid-slot-label-cushion { padding: 0 6px 0 0; }
+            .fc .fc-timegrid-slot { border-color: #f6f3ee; height: 44px; }
             .fc .fc-timegrid-slot-minor { border-color: transparent; }
-            .fc td, .fc th { border-color: #f3f4f6; }
+            .fc td, .fc th { border-color: #f0ece6; }
             .fc .fc-scrollgrid { border: none; }
             .fc .fc-scrollgrid-section > td { border: none; }
-            .fc .fc-timegrid-col { border-color: #f3f4f6; }
-            .fc .fc-timegrid-event { border-radius: 10px !important; border: none !important; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin: 1px 2px; }
-            .fc .fc-timegrid-event .fc-event-main { padding: 3px 6px; }
-            .fc .fc-event-time { font-size: 0.65rem; font-weight: 600; opacity: 0.85; }
-            .fc .fc-event-title { font-size: 0.75rem; font-weight: 700; }
-            .fc .fc-timegrid-now-indicator-line { border-color: #6366f1; border-width: 2px; }
-            .fc .fc-timegrid-now-indicator-arrow { border-color: #6366f1; }
-            .fc .fc-daygrid-day-number { font-size: 0.78rem; font-weight: 600; color: #9ca3af; text-decoration: none; padding: 4px 6px; }
-            .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { color: #6366f1; background: #eef2ff; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
-            .fc .fc-daygrid-day { border-color: #f3f4f6; }
-            .fc .fc-timegrid-axis { border: none; width: 36px !important; }
-            .fc .fc-timegrid-axis-cushion { font-size: 0.65rem; color: #d1d5db; max-width: 36px; }
+            .fc .fc-timegrid-axis { border: none; }
+            .fc .fc-event { background: transparent !important; border: none !important; box-shadow: none !important; }
+            .fc .fc-timegrid-event { margin: 1px 2px; }
+            .fc .fc-timegrid-event .fc-event-main { padding: 0; }
+            .fc .fc-daygrid-event { margin: 1px 3px; }
+            .fc .fc-daygrid-event-harness { margin-bottom: 1px; }
+            .fc .fc-timegrid-now-indicator-line { border-color: #e5484d; border-width: 2px; }
+            .fc .fc-timegrid-now-indicator-arrow { border-color: #e5484d; }
+            .fc .fc-daygrid-day-number { font-size: 0.8rem; font-weight: 800; color: #8b90a3; text-decoration: none; padding: 6px 8px; }
+            .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { color: #fff; background: #6366f1; border-radius: 9999px; min-width: 26px; height: 26px; margin: 4px; padding: 0; display: flex; align-items: center; justify-content: center; }
+            .fc .fc-daygrid-more-link { font-size: 0.72rem; font-weight: 800; color: #6366f1; padding-left: 6px; }
+            .fc .fc-timegrid-axis-cushion { font-size: 0.68rem; font-weight: 700; color: #b9bccb; }
             .fc .fc-list-event-dot { display: none; }
           `}</style>
           <FullCalendar
@@ -547,6 +623,9 @@ useEffect(() => {
   }
 }}
             dayHeaderContent={(args) => {
+              if (args.view.type === 'dayGridMonth') {
+                return <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8b90a3' }}>{args.text}</span>
+              }
               const d = new Date(args.date)
               const dateStr = d.getFullYear() + '-' +
                 String(d.getMonth() + 1).padStart(2, '0') + '-' +
@@ -556,95 +635,105 @@ useEffect(() => {
               const dayNum = d.getDate()
               return (
                 <div style={{ textAlign: 'center', padding: '4px 0' }}>
-                  <div style={{ fontSize: '0.72rem', color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '700' }}>
+                  <div style={{ fontSize: '0.72rem', color: args.isToday ? '#4f46e5' : '#8b90a3', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '800' }}>
                     {dayName}
                   </div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: '700', color: '#111827' }}>
+                  <div style={{ fontSize: '1.05rem', fontWeight: '800', color: args.isToday ? '#4f46e5' : '#2a2d3e' }}>
                     {dayNum}
                   </div>
                   {w && view === 'timeGridWeek' && (
-                    <div style={{ fontSize: '0.65rem', color: '#9ca3af', lineHeight: '1.4' }}>
+                    <div style={{ fontSize: '0.68rem', color: '#8b90a3', lineHeight: '1.4', fontWeight: '700' }}>
                       <div>{w.icon}</div>
-                      <div style={{ color: '#f87171', fontWeight: '600' }}>{w.high}°</div>
-                      <div style={{ color: '#60a5fa' }}>{w.low}°</div>
+                      <div style={{ color: '#e5736f' }}>{w.high}°</div>
+                      <div style={{ color: '#6aa5e8' }}>{w.low}°</div>
                     </div>
                   )}
                 </div>
               )
             }}
             eventContent={(arg) => {
-return (
-  <div style={{
-    backgroundColor: arg.event.backgroundColor,
-    borderRadius: '999px',
-    padding: '2px 8px',
-    fontSize: '0.72rem',
-    fontWeight: '600',
-    color: 'white',
-    overflow: 'hidden',
-    whiteSpace: 'normal',
-    wordBreak: 'break-word',
-    width: '100%',
-    height: '100%',
-    lineHeight: '1.3',
-  }}>
-    {arg.event.extendedProps?.rawTitle || arg.event.title}
-  </div>
-)
-}}
+              const person = arg.event.extendedProps?.person
+              const isGrid = arg.view.type.startsWith('timeGrid')
+              return (
+                <div style={{
+                  background: personTint(person, 0.62),
+                  color: personInk(person),
+                  borderRadius: isGrid ? '12px' : '9999px',
+                  padding: isGrid ? '4px 8px' : '2px 9px',
+                  fontSize: '0.73rem',
+                  fontWeight: '800',
+                  overflow: 'hidden',
+                  whiteSpace: isGrid ? 'normal' : 'nowrap',
+                  textOverflow: 'ellipsis',
+                  wordBreak: 'break-word',
+                  width: '100%',
+                  height: isGrid ? '100%' : 'auto',
+                  lineHeight: '1.3',
+                  borderLeft: isGrid ? `4px solid ${personColor(person)}` : 'none',
+                }}>
+                  {isGrid && arg.timeText && (
+                    <div style={{ fontSize: '0.65rem', opacity: 0.8, fontWeight: 700 }}>{arg.timeText}</div>
+                  )}
+                  {arg.event.extendedProps?.rawTitle || arg.event.title}
+                </div>
+              )
+            }}
           />
         </div>
       )}
 
-      {/* FAB */}
+      {/* Add button */}
       <button
+        aria-label="Add event"
         onClick={() => {
+          // Round up to the next 15 minutes so the time picker has a matching option
           const now = new Date()
-          const localStr = now.getFullYear() + '-' +
-            String(now.getMonth() + 1).padStart(2, '0') + '-' +
-            String(now.getDate()).padStart(2, '0') + 'T' +
-            String(now.getHours()).padStart(2, '0') + ':' +
-            String(now.getMinutes()).padStart(2, '0')
-          openNew({ startStr: localStr, allDay: false })
+          now.setMinutes(Math.ceil((now.getMinutes() + 1) / 15) * 15, 0, 0)
+          openNew({ startStr: fmtLocal(now), allDay: false })
         }}
-        className="fixed bottom-20 right-6 w-14 h-14 bg-indigo-600 text-white rounded-full shadow-lg text-3xl flex items-center justify-center z-40">
-        +
+        className="fixed right-5 md:right-8 md:bottom-8 w-16 h-16 text-white rounded-full flex items-center justify-center z-40 transition active:scale-95"
+        style={{
+          bottom: isMobile ? 'calc(env(safe-area-inset-bottom) + 96px)' : undefined,
+          background: 'linear-gradient(135deg, #7c83ff, #6366f1)',
+          boxShadow: '0 12px 28px rgba(99,102,241,0.4)',
+        }}>
+        <Plus size={30} strokeWidth={2.8} />
       </button>
 
-      {/* Modal */}
+      {/* Event form */}
       {modalOpen && (
-        <div className="fixed inset-0 bg-black/40 flex items-end justify-center z-50" style={{ paddingBottom: '64px' }}>
-          <div className="bg-white rounded-t-3xl p-6 w-full max-w-lg space-y-4 overflow-y-auto max-h-[80vh]">
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="modal-sheet space-y-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-gray-800">{selectedEvent ? 'Edit Event' : 'New Event'}</h2>
-              <button onClick={() => setModalOpen(false)} className="text-gray-400">
-  <X size={22} />
-</button>
+              <h2 className="text-xl font-extrabold">{selectedEvent ? 'Edit event' : 'New event'}</h2>
+              <button onClick={() => setModalOpen(false)} aria-label="Close"
+                className="icon-btn !shadow-none" style={{ background: '#f3f0eb' }}>
+                <X size={20} />
+              </button>
             </div>
 
             <input
-              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              className="field !text-lg !font-extrabold"
               placeholder="Event title"
               value={form.title}
               onChange={e => setForm({...form, title: e.target.value})} />
 
-            <label className="flex items-center gap-2 text-sm text-gray-600">
-              <input type="checkbox" checked={form.allDay}
-                onChange={e => setForm({...form, allDay: e.target.checked})} />
-              All day
-            </label>
+            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: '#f6f4f0' }}>
+              <span className="text-sm font-extrabold">All day</span>
+              <Switch on={form.allDay} onChange={v => setForm({...form, allDay: v})} />
+            </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-1">Start</label>
+              <label className="lbl">Start</label>
               {form.allDay ? (
                 <input type="date"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                  className="field"
                   value={form.start?.slice(0, 10)}
                   onChange={e => setForm({...form, start: e.target.value})} />
               ) : (
                 <div className="flex gap-2">
                   <input type="date"
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    className="field flex-1 min-w-0"
                     value={form.start?.slice(0, 10)}
                     onChange={e => {
                       const timePart = form.start?.slice(11, 16) || '09:00'
@@ -659,7 +748,7 @@ return (
                       setForm({...form, start: newStart, end: newEnd})
                     }} />
                   <select
-                    className="border border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    className="field !w-auto"
                     value={form.start?.slice(11, 16) || '09:00'}
                     onChange={e => {
                       const datePart = form.start?.slice(0, 10) || new Date().toISOString().slice(0, 10)
@@ -682,23 +771,23 @@ return (
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-1">End</label>
+              <label className="lbl">End</label>
               {form.allDay ? (
                 <input type="date"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                  className="field"
                   value={form.end?.slice(0, 10)}
                   onChange={e => setForm({...form, end: e.target.value})} />
               ) : (
                 <div className="flex gap-2">
                   <input type="date"
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    className="field flex-1 min-w-0"
                     value={form.end?.slice(0, 10)}
                     onChange={e => {
                       const timePart = form.end?.slice(11, 16) || '10:00'
                       setForm({...form, end: `${e.target.value}T${timePart}`})
                     }} />
                   <select
-                    className="border border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    className="field !w-auto"
                     value={form.end?.slice(11, 16) || '10:00'}
                     onChange={e => {
                       const datePart = form.end?.slice(0, 10) || new Date().toISOString().slice(0, 10)
@@ -713,25 +802,52 @@ return (
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-1">Location</label>
-              <input className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+              <label className="lbl">Location</label>
+              <input className="field"
                 placeholder="Add a location"
                 value={form.location}
                 onChange={e => setForm({...form, location: e.target.value})} />
             </div>
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-2">Repeat</label>
-              <div className="flex gap-2 flex-wrap">
+              <label className="lbl">Who is this for?</label>
+              <div className="flex flex-wrap gap-2">
+                {PERSONS.map(p => {
+                  const active = form.person === p
+                  return (
+                    <button key={p} onClick={() => setForm({...form, person: p})} className="chip"
+                      style={active ? { background: personTint(p), color: personInk(p), boxShadow: `inset 0 0 0 2px ${personColor(p)}` } : undefined}>
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: personColor(p) }} />
+                      {label(p)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="lbl">Category</label>
+              <div className="flex flex-wrap gap-2">
+                {CATEGORIES.map(c => {
+                  const active = form.category === c
+                  return (
+                    <button key={c} onClick={() => setForm({...form, category: c})} className="chip"
+                      style={active ? { background: tint(CATEGORY_COLORS[c], 0.6), color: 'var(--ink)', boxShadow: `inset 0 0 0 2px ${CATEGORY_COLORS[c]}` } : undefined}>
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: CATEGORY_COLORS[c] }} />
+                      {label(c)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="lbl">Repeat</label>
+              <div className="seg">
                 {RECURRENCE.map(r => (
                   <button key={r} onClick={() => setForm({...form, recurrence: r})}
-                    className="px-3 py-2 rounded-xl text-sm font-medium border-2 transition"
-                    style={{
-                      background: form.recurrence === r ? '#6366f1' : 'transparent',
-                      borderColor: '#6366f1',
-                      color: form.recurrence === r ? 'white' : '#6366f1',
-                    }}>
-                    {label(r)}
+                    className={`seg-item !px-1 !text-[13px] ${form.recurrence === r ? 'active' : ''}`}>
+                    {r === 'none' ? 'Never' : label(r)}
                   </button>
                 ))}
               </div>
@@ -739,89 +855,37 @@ return (
 
             {form.recurrence !== 'none' && (
               <div>
-                <label className="text-xs text-gray-400 uppercase tracking-wide block mb-1">Repeat ends (optional)</label>
+                <label className="lbl">Repeat ends (optional)</label>
                 <input type="date"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                  className="field"
                   value={form.recurrence_end}
                   onChange={e => setForm({...form, recurrence_end: e.target.value})} />
               </div>
             )}
 
             <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-2">Who is this for?</label>
-              <div className="flex flex-wrap gap-2">
-                {PERSONS.map(p => (
-                  <button key={p} onClick={() => setForm({...form, person: p})}
-                    className="px-3 py-2 rounded-xl text-sm font-semibold border-2 transition"
-                    style={{
-                      background: form.person === p ? PERSON_COLORS[p] : 'transparent',
-                      borderColor: PERSON_COLORS[p],
-                      color: form.person === p ? 'white' : PERSON_COLORS[p],
-                    }}>
-                    {label(p)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-2">Category</label>
-              <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map(c => (
-                  <button key={c} onClick={() => setForm({...form, category: c})}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold border-2 transition"
-                    style={{
-                      background: form.category === c ? CATEGORY_COLORS[c] : 'transparent',
-                      borderColor: CATEGORY_COLORS[c],
-                      color: form.category === c ? 'white' : CATEGORY_COLORS[c],
-                    }}>
-                    {label(c)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs text-gray-400 uppercase tracking-wide block mb-2">Reminder</label>
-              <div className="flex gap-2">
+              <label className="lbl">Reminder</label>
+              <div className="seg">
                 {[15, 30, 60].map(r => (
                   <button key={r} onClick={() => setForm({...form, reminder: r})}
-                    className="flex-1 py-2 rounded-xl text-sm font-medium border-2 transition"
-                    style={{
-                      background: form.reminder === r ? '#6366f1' : 'transparent',
-                      borderColor: '#6366f1',
-                      color: form.reminder === r ? 'white' : '#6366f1',
-                    }}>
+                    className={`seg-item ${form.reminder === r ? 'active' : ''}`}>
                     {r === 60 ? '1 hour' : `${r} min`}
                   </button>
                 ))}
               </div>
             </div>
-<label className="flex items-center gap-3 cursor-pointer">
-  <div
-    onClick={() => setForm({...form, show_countdown: !form.show_countdown})}
-    className="relative w-12 h-6 rounded-full transition"
-    style={{ background: form.show_countdown ? '#6366f1' : '#e5e7eb' }}>
-    <div className="absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all"
-      style={{ left: form.show_countdown ? '26px' : '4px' }} />
-  </div>
-  <span className="text-sm text-gray-600 font-medium">Include in countdowns ⏳</span>
-</label>
-            <div className="flex gap-2 pt-2 pb-2">
-              <button onClick={saveEvent}
-                className="flex-1 bg-indigo-600 text-white rounded-xl py-3 text-sm font-bold">
-                Save
-              </button>
+
+            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: '#f6f4f0' }}>
+              <span className="text-sm font-extrabold">Include in countdowns</span>
+              <Switch on={!!form.show_countdown} onChange={v => setForm({...form, show_countdown: v})} />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button onClick={saveEvent} className="btn btn-primary flex-[2]">Save</button>
               {selectedEvent && (
-                <button onClick={deleteEvent}
-                  className="flex-1 bg-red-50 text-red-500 rounded-xl py-3 text-sm font-bold">
-                  Delete
-                </button>
+                <button onClick={deleteEvent} className="btn btn-danger flex-1">Delete</button>
               )}
-              <button onClick={() => setModalOpen(false)}
-                className="flex-1 bg-gray-100 text-gray-600 rounded-xl py-3 text-sm font-bold">
-                Cancel
-              </button>
+              <button onClick={() => setModalOpen(false)} className="btn btn-soft flex-1">Cancel</button>
             </div>
           </div>
         </div>
