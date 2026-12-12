@@ -1,4 +1,7 @@
+import rrulePkg from 'rrule'
 import { supabase, getAccessToken } from './_google.js'
+
+const { RRule } = rrulePkg
 
 // Two-way sync between the `events` table and one shared Google calendar.
 // Order: app deletions -> pull Google changes -> push app changes.
@@ -25,7 +28,11 @@ const compact = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 
 // ---------- RRULE helpers ----------
 
-function parseRrule(line) {
+// Reads Google's rule into the app's simple model. The app only has a repeat
+// type and an end date, so COUNT is converted into an end date. The end date is
+// exclusive (the app ends a series at midnight UTC of that day), so for timed
+// events it is the day after the last occurrence.
+function parseRrule(line, startTime, allDay) {
   if (!line) return { recurrence: null, recurrence_end: null }
   const parts = Object.fromEntries(
     line.replace(/^RRULE:/, '').split(';').map(p => p.split('='))
@@ -34,6 +41,21 @@ function parseRrule(line) {
   if (parts.UNTIL) {
     const u = parts.UNTIL
     end = `${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6, 8)}`
+    if (!allDay) end = addDays(end, 1)
+  } else if (parts.COUNT && startTime) {
+    try {
+      const rule = new RRule({
+        ...RRule.parseString(line.replace(/^RRULE:/, '')),
+        dtstart: new Date(startTime),
+      })
+      const all = rule.all()
+      if (all.length) {
+        end = dateOnly(all[all.length - 1])
+        if (!allDay) end = addDays(end, 1)
+      }
+    } catch (err) {
+      console.error('Could not expand rule', line, err.message)
+    }
   }
   return { recurrence: FREQ_TO_RECURRENCE[parts.FREQ] || null, recurrence_end: end }
 }
@@ -44,7 +66,7 @@ function buildRrule(row) {
 
   // Keep Google's original rule (intervals, weekdays, ...) if the app view of it is unchanged.
   if (row.google_rrule) {
-    const p = parseRrule(row.google_rrule)
+    const p = parseRrule(row.google_rrule, row.start_time, row.all_day)
     const sameEnd = (p.recurrence_end || null) === (row.recurrence_end ? dateOnly(row.recurrence_end) : null)
     if (p.recurrence === row.recurrence && sameEnd) return [row.google_rrule]
   }
@@ -95,7 +117,8 @@ function toGoogle(row) {
 function fromGoogle(g) {
   const allDay = !!g.start?.date
   const rruleLine = (g.recurrence || []).find(r => r.startsWith('RRULE:')) || null
-  const { recurrence, recurrence_end } = parseRrule(rruleLine)
+  const startTime = allDay ? g.start.date : new Date(g.start.dateTime).toISOString()
+  const { recurrence, recurrence_end } = parseRrule(rruleLine, startTime, allDay)
   const priv = g.extendedProperties?.private || {}
   const person = priv.person || 'family'
   return {
