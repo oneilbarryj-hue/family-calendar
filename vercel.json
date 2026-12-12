@@ -1,8 +1,15 @@
 {
+  "functions": {
+    "api/google-sync.js": { "maxDuration": 60 }
+  },
   "crons": [
     {
       "path": "/api/cron-notifications",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/google-sync",
+      "schedule": "0 10 * * *"
     }
   ]
 }
