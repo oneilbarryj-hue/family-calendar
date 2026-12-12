@@ -7,6 +7,7 @@ import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
 import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin } from 'lucide-react'
+import WeatherIcon from './WeatherIcon'
 import { tint, personColor, personInk, personTint } from './theme'
 import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
@@ -190,7 +191,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
                 </div>
                 {w && (
                   <div className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'var(--muted)' }}>
-                    <span>{w.icon}</span>
+                    <WeatherIcon code={w.code} size={16} />
                     <span style={{ color: '#e5736f' }}>{w.high}°</span>
                     <span style={{ color: '#6aa5e8' }}>{w.low}°</span>
                   </div>
@@ -464,7 +465,7 @@ useEffect(() => {
             </h1>
             {todayWeather && (
               <p className="text-sm font-bold mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
-                <span>{todayWeather.icon}</span>
+                <WeatherIcon code={todayWeather.code} size={18} />
                 <span>{todayWeather.high}° / {todayWeather.low}°</span>
               </p>
             )}
@@ -643,7 +644,7 @@ useEffect(() => {
                   </div>
                   {w && view === 'timeGridWeek' && (
                     <div style={{ fontSize: '0.68rem', color: '#8b90a3', lineHeight: '1.4', fontWeight: '700' }}>
-                      <div>{w.icon}</div>
+                      <div style={{ display: 'flex', justifyContent: 'center' }}><WeatherIcon code={w.code} size={15} /></div>
                       <div style={{ color: '#e5736f' }}>{w.high}°</div>
                       <div style={{ color: '#6aa5e8' }}>{w.low}°</div>
                     </div>

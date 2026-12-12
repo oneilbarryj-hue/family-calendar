@@ -2,17 +2,6 @@
 const LAT = 42.6584
 const LON = -71.1368
 
-const WMO_CODES = {
-  0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️',
-  45: '🌫️', 48: '🌫️',
-  51: '🌦️', 53: '🌦️', 55: '🌧️',
-  61: '🌧️', 63: '🌧️', 65: '🌧️',
-  71: '🌨️', 73: '🌨️', 75: '❄️',
-  77: '❄️', 80: '🌦️', 81: '🌧️', 82: '⛈️',
-  85: '🌨️', 86: '❄️',
-  95: '⛈️', 96: '⛈️', 99: '⛈️',
-}
-
 export async function fetchWeeklyWeather() {
  const today = new Date()
 const startOfWeek = new Date(today)
@@ -33,7 +22,7 @@ const start = startOfWeek.getFullYear() + '-' +
     weather[date] = {
       high: Math.round(data.daily.temperature_2m_max[i]),
       low: Math.round(data.daily.temperature_2m_min[i]),
-      icon: WMO_CODES[data.daily.weathercode[i]] || '🌡️',
+      code: data.daily.weathercode[i],
     }
   })
   return weather
