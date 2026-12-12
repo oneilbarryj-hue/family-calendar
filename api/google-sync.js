@@ -285,6 +285,22 @@ async function pushChanges(token, stats) {
   })
 }
 
+// One-time reset: removes the events our sync created in Google (they carry our
+// `person` tag; originals don't), wipes the app's events, and clears sync state.
+async function resetAll(token, stats) {
+  const all = await listChanges(token, null)
+  const ours = all.items.filter(g =>
+    g.status !== 'cancelled' && !g.recurringEventId && g.extendedProperties?.private?.person)
+  await pool(ours, 4, async (g) => {
+    const res = await gfetch(token, `${API}/events/${g.id}`, { method: 'DELETE' })
+    if (res.ok || res.status === 404 || res.status === 410) stats.removedFromGoogle++
+    else console.error('Reset delete failed:', g.id, res.status)
+  })
+  await supabase.from('events').delete().not('id', 'is', null)
+  await supabase.from('deleted_events').delete().not('google_event_id', 'is', null)
+  await supabase.from('google_sync').upsert({ id: 1, sync_token: null })
+}
+
 export default async function handler(req, res) {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'Unauthorized' })
@@ -298,11 +314,16 @@ export default async function handler(req, res) {
   }
   const { data: state } = await supabase.from('google_sync').select('*').eq('id', 1).maybeSingle()
 
-  const stats = { deletedInGoogle: 0, deletedLocally: 0, linked: 0, pulled: 0, pushed: 0 }
+  const stats = { removedFromGoogle: 0, deletedInGoogle: 0, deletedLocally: 0, linked: 0, pulled: 0, pushed: 0 }
   try {
     const token = await getAccessToken()
+    let syncToken = state?.sync_token
+    if (req.query.reset === 'wipe-app-and-sync-created-google-events') {
+      await resetAll(token, stats)
+      syncToken = null
+    }
     await pushDeletions(token, stats)
-    const nextSyncToken = await pullChanges(token, state?.sync_token, stats)
+    const nextSyncToken = await pullChanges(token, syncToken, stats)
     await pushChanges(token, stats)
     await supabase.from('google_sync').upsert({
       id: 1,
