@@ -138,9 +138,14 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
       if (e.rrule.until && date > new Date(e.rrule.until)) return false
       const freq = e.rrule.freq
       const diffDays = Math.round((date - dtstart) / (1000 * 60 * 60 * 24))
-      if (freq === 'WEEKLY') return diffDays % 7 === 0
-      if (freq === 'MONTHLY') return date.getDate() === dtstart.getDate()
-      if (freq === 'YEARLY') return date.getDate() === dtstart.getDate() && date.getMonth() === dtstart.getMonth()
+      const onPattern =
+        freq === 'WEEKLY' ? diffDays % 7 === 0
+        : freq === 'MONTHLY' ? date.getDate() === dtstart.getDate()
+        : freq === 'YEARLY' ? date.getDate() === dtstart.getDate() && date.getMonth() === dtstart.getMonth()
+        : false
+      if (!onPattern) return false
+      // A single date that was deleted or replaced
+      return !(e.exdate || []).some(x => fmtDay(parseDay(x)) === fmtDay(date))
     }
     return false
   }).sort((a, b) => {
@@ -266,6 +271,9 @@ useEffect(() => {
   window.addEventListener('resize', handleResize)
   return () => window.removeEventListener('resize', handleResize)
 }, [])
+  const [editScope, setEditScope] = useState('all') // 'one' = just this date, 'all' = the whole series
+  const [occurrenceStart, setOccurrenceStart] = useState(null)
+  const [scopePrompt, setScopePrompt] = useState(null)
   const [pushState, setPushState] = useState('off')
   useEffect(() => { getPushState().then(setPushState) }, [])
 
@@ -292,7 +300,12 @@ useEffect(() => {
   const fetchEvents = async () => {
     const { data } = await supabase.from('events').select('*')
     const expanded = []
+    const exceptionsByParent = {}
+    ;(data || []).forEach(r => {
+      if (r.parent_id) (exceptionsByParent[r.parent_id] ||= []).push(r)
+    })
     data?.forEach(e => {
+      if (e.parent_id && e.is_cancelled) return // a deleted date: it only hides that day of its series
       const startVal = e.all_day ? String(e.start_time).slice(0, 10) : e.start_time
       const endVal = e.all_day && e.end_time ? String(e.end_time).slice(0, 10) : e.end_time
       const eventObj = {
@@ -311,6 +324,9 @@ useEffect(() => {
           reminder: e.reminder,
           rawTitle: e.title,
           show_countdown: e.show_countdown,
+          seriesStart: e.start_time,
+          isException: !!e.parent_id,
+          parentId: e.parent_id,
         }
       }
       if (e.recurrence && e.recurrence !== 'none') {
@@ -323,6 +339,9 @@ useEffect(() => {
           dtstart: startVal,
           until: e.recurrence_end ? new Date(e.recurrence_end) : undefined,
         }
+        // Dates of this series that were deleted or replaced by an exception
+        eventObj.exdate = (exceptionsByParent[e.id] || []).map(x =>
+          e.all_day ? String(x.original_start).slice(0, 10) : x.original_start)
         eventObj.duration = {
           milliseconds: e.end_time
             ? new Date(e.end_time) - new Date(e.start_time)
@@ -349,6 +368,7 @@ useEffect(() => {
 
   const openNew = (info) => {
     setSelectedEvent(null)
+    setEditScope('all')
     let startStr = info.startStr || info.toISOString?.() || new Date().toISOString()
     if (startStr && startStr.endsWith('Z')) {
       const d = new Date(startStr)
@@ -373,9 +393,21 @@ useEffect(() => {
     setModalOpen(true)
   }
 
+  // Tapping one date of a repeating series asks whether to change just that date or all of them.
   const openEdit = (event) => {
+    const props = (event.event || event).extendedProps || {}
+    const isSeries = props.recurrence && props.recurrence !== 'none' && !props.isException
+    if (isSeries) setScopePrompt(event)
+    else beginEdit(event, 'all')
+  }
+
+  const beginEdit = (event, scope) => {
     const ev = event.event || event
+    const props = ev.extendedProps || {}
+    setScopePrompt(null)
     setSelectedEvent(ev)
+    setEditScope(scope)
+    setOccurrenceStart(scope === 'one' ? toISO(ev.startStr || ev.start) : null)
     setForm({
       title: ev.extendedProps?.rawTitle || ev.title,
       start: ev.startStr || ev.start,
@@ -384,8 +416,8 @@ useEffect(() => {
       person: ev.extendedProps?.person || 'family',
       category: ev.extendedProps?.category || 'other',
       location: ev.extendedProps?.location || '',
-      recurrence: ev.extendedProps?.recurrence || 'none',
-      recurrence_end: ev.extendedProps?.recurrence_end || '',
+      recurrence: scope === 'one' ? 'none' : (props.recurrence || 'none'),
+      recurrence_end: scope === 'one' ? '' : (props.recurrence_end || ''),
       reminder: ev.extendedProps?.reminder || 30,
       show_countdown: ev.extendedProps?.show_countdown || false,
     })
@@ -402,24 +434,57 @@ useEffect(() => {
     return new Date(year, month - 1, day, hour, minute).toISOString()
   }
 
+  const buildPayload = () => ({
+    title: form.title,
+    start_time: form.allDay ? form.start : toISO(form.start),
+    end_time: form.end ? (form.allDay ? form.end : toISO(form.end)) : null,
+    all_day: form.allDay,
+    color: getColor(form.person),
+    person: form.person,
+    category: form.category,
+    location: form.location || null,
+    recurrence: form.recurrence !== 'none' ? form.recurrence : null,
+    recurrence_end: form.recurrence_end || null,
+    reminder: form.reminder || 30,
+    show_countdown: form.show_countdown || false,
+    user_id: session.user.id,
+  })
+
+  const isSeriesEdit = () => {
+    const props = selectedEvent?.extendedProps || {}
+    return !!selectedEvent && props.recurrence && props.recurrence !== 'none' && !props.isException
+  }
+
   const saveEvent = async () => {
-    const color = getColor(form.person)
-    const payload = {
-      title: form.title,
-      start_time: form.allDay ? form.start : toISO(form.start),
-      end_time: form.end ? (form.allDay ? form.end : toISO(form.end)) : null,
-      all_day: form.allDay,
-      color,
-      person: form.person,
-      category: form.category,
-      location: form.location || null,
-      recurrence: form.recurrence !== 'none' ? form.recurrence : null,
-      recurrence_end: form.recurrence_end || null,
-      reminder: form.reminder || 30,
-      show_countdown: form.show_countdown || false,
-      user_id: session.user.id,
-    }
-    if (selectedEvent) {
+    const payload = buildPayload()
+
+    if (selectedEvent && editScope === 'one' && isSeriesEdit()) {
+      // Change just this date: store it as an exception to the series
+      await supabase.from('events').insert({
+        ...payload, recurrence: null, recurrence_end: null,
+        parent_id: selectedEvent.id, original_start: occurrenceStart, is_cancelled: false,
+      })
+    } else if (selectedEvent && isSeriesEdit()) {
+      // Change the whole series: keep its first date, apply the new time of day
+      const seriesStart = selectedEvent.extendedProps.seriesStart
+      if (form.allDay) {
+        const day = String(seriesStart).slice(0, 10)
+        const span = Math.round((parseDay(form.end.slice(0, 10)) - parseDay(form.start.slice(0, 10))) / 86400000)
+        const end = parseDay(day)
+        end.setDate(end.getDate() + (form.end ? span : 1))
+        payload.start_time = day
+        payload.end_time = fmtDay(end)
+      } else {
+        const formStart = new Date(toISO(form.start))
+        const newStart = new Date(seriesStart)
+        newStart.setHours(formStart.getHours(), formStart.getMinutes(), 0, 0)
+        payload.start_time = newStart.toISOString()
+        payload.end_time = form.end
+          ? new Date(newStart.getTime() + (new Date(toISO(form.end)) - formStart)).toISOString()
+          : null
+      }
+      await supabase.from('events').update(payload).eq('id', selectedEvent.id)
+    } else if (selectedEvent) {
       await supabase.from('events').update(payload).eq('id', selectedEvent.id)
     } else {
       await supabase.from('events').insert(payload)
@@ -429,12 +494,21 @@ useEffect(() => {
   }
 
   const deleteEvent = async () => {
-    const id = selectedEvent?.id || selectedEvent?.extendedProps?.id
-    if (selectedEvent) {
+    if (!selectedEvent) return
+    const props = selectedEvent.extendedProps || {}
+    if (props.isException) {
+      // Deleting a changed date keeps that date removed from the series
+      await supabase.from('events').update({ is_cancelled: true }).eq('id', selectedEvent.id)
+    } else if (editScope === 'one' && isSeriesEdit()) {
+      await supabase.from('events').insert({
+        ...buildPayload(), recurrence: null, recurrence_end: null,
+        parent_id: selectedEvent.id, original_start: occurrenceStart, is_cancelled: true,
+      })
+    } else {
       await supabase.from('events').delete().eq('id', selectedEvent.id)
-      setModalOpen(false)
-      fetchEvents()
     }
+    setModalOpen(false)
+    fetchEvents()
   }
 
   const filteredEvents = events.filter(e => {
@@ -701,12 +775,40 @@ useEffect(() => {
         <Plus size={30} strokeWidth={2.8} />
       </button>
 
+      {/* Repeating event: this one or all? */}
+      {scopePrompt && (
+        <div className="modal-backdrop" onClick={() => setScopePrompt(null)}>
+          <div className="modal-sheet space-y-3" onClick={e => e.stopPropagation()}>
+            <h2 className="text-xl font-extrabold">Repeating event</h2>
+            <p className="text-sm font-bold" style={{ color: 'var(--muted)' }}>
+              Which events do you want to change?
+            </p>
+            <button onClick={() => beginEdit(scopePrompt, 'one')} className="btn btn-primary w-full">
+              Just this event
+            </button>
+            <button onClick={() => beginEdit(scopePrompt, 'all')} className="btn btn-soft w-full">
+              All events in the series
+            </button>
+            <button onClick={() => setScopePrompt(null)} className="w-full py-2 text-sm font-extrabold" style={{ color: 'var(--muted)' }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Event form */}
       {modalOpen && (
         <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
           <div className="modal-sheet space-y-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold">{selectedEvent ? 'Edit event' : 'New event'}</h2>
+              <div>
+                <h2 className="text-xl font-extrabold">{selectedEvent ? 'Edit event' : 'New event'}</h2>
+                {selectedEvent && isSeriesEdit() && (
+                  <p className="text-xs font-bold mt-0.5" style={{ color: 'var(--muted)' }}>
+                    {editScope === 'one' ? 'Only this event' : 'All events in the series'}
+                  </p>
+                )}
+              </div>
               <button onClick={() => setModalOpen(false)} aria-label="Close"
                 className="icon-btn !shadow-none" style={{ background: '#f3f0eb' }}>
                 <X size={20} />
@@ -842,6 +944,8 @@ useEffect(() => {
               </div>
             </div>
 
+            {editScope !== 'one' && !selectedEvent?.extendedProps?.isException && (
+              <>
             <div>
               <label className="lbl">Repeat</label>
               <div className="seg">
@@ -864,6 +968,9 @@ useEffect(() => {
               </div>
             )}
 
+              </>
+            )}
+
             <div>
               <label className="lbl">Reminder</label>
               <div className="seg">
@@ -884,7 +991,9 @@ useEffect(() => {
             <div className="flex gap-2 pt-1">
               <button onClick={saveEvent} className="btn btn-primary flex-[2]">Save</button>
               {selectedEvent && (
-                <button onClick={deleteEvent} className="btn btn-danger flex-1">Delete</button>
+                <button onClick={deleteEvent} className="btn btn-danger flex-1">
+                  {isSeriesEdit() ? (editScope === 'one' ? 'Delete this' : 'Delete all') : 'Delete'}
+                </button>
               )}
               <button onClick={() => setModalOpen(false)} className="btn btn-soft flex-1">Cancel</button>
             </div>

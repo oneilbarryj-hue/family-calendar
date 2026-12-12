@@ -19,8 +19,29 @@ const TZ = process.env.GOOGLE_TIMEZONE || 'America/New_York'
 const FREQ = { weekly: RRule.WEEKLY, monthly: RRule.MONTHLY, annually: RRule.YEARLY }
 const HORIZON_MS = 3 * 24 * 3600 * 1000 // reminders are at most an hour; this is generous
 
+// Offset of TZ from UTC at a given instant, in ms (handles daylight saving)
+function tzOffsetMs(instant) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(instant).map(p => [p.type, p.value])
+  )
+  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000
+}
+
+// "Floating" dates carry the local wall-clock time in their UTC fields, so repeating
+// events keep the same local time (e.g. 4 PM) across daylight saving changes.
+const toFloating = (instant) => new Date(instant.getTime() + tzOffsetMs(instant))
+function fromFloating(floating) {
+  const guess = new Date(floating.getTime() - tzOffsetMs(new Date(floating.getTime() - tzOffsetMs(floating))))
+  return guess
+}
+
 // Start times of this event whose reminder time passed within the last minute.
-function dueStarts(event, now) {
+// `skip` holds start times (ms) of single occurrences that were deleted or replaced.
+function dueStarts(event, now, skip = []) {
   const reminderMs = (event.reminder || 30) * 60 * 1000
   const from = new Date(now.getTime() + reminderMs - 60000) // exclusive
   const to = new Date(now.getTime() + reminderMs) // inclusive
@@ -31,10 +52,13 @@ function dueStarts(event, now) {
 
   const rule = new RRule({
     freq,
-    dtstart: start,
-    until: event.recurrence_end ? new Date(event.recurrence_end) : undefined,
+    dtstart: toFloating(start),
+    until: event.recurrence_end ? toFloating(new Date(event.recurrence_end)) : undefined,
   })
-  return rule.between(from, to, true).filter(d => d > from)
+  return rule.between(toFloating(from), toFloating(to), true)
+    .map(fromFloating)
+    .filter(d => d > from && d <= to)
+    .filter(d => !skip.some(ms => Math.abs(ms - d.getTime()) < 60000))
 }
 
 export default async function handler(req, res) {
@@ -58,12 +82,24 @@ export default async function handler(req, res) {
     .select('*')
     .or(`recurrence.not.is.null,and(start_time.gte.${now.toISOString()},start_time.lte.${soon})`)
 
+  // Single dates of repeating events that were deleted or replaced
+  const { data: exceptionRows } = await supabase
+    .from('events')
+    .select('parent_id, original_start')
+    .not('parent_id', 'is', null)
+  const skipByParent = new Map()
+  for (const r of exceptionRows || []) {
+    if (!skipByParent.has(r.parent_id)) skipByParent.set(r.parent_id, [])
+    skipByParent.get(r.parent_id).push(new Date(r.original_start).getTime())
+  }
+
   let sent = 0
 
   for (const event of events || []) {
     if (event.all_day) continue // no meaningful start time to remind about
+    if (event.is_cancelled) continue // a deleted occurrence of a repeating event
 
-    for (const startTime of dueStarts(event, now)) {
+    for (const startTime of dueStarts(event, now, skipByParent.get(event.id))) {
       const timeStr = startTime.toLocaleTimeString('en-US', {
         hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ,
       })

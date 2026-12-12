@@ -217,8 +217,9 @@ async function pullChanges(token, syncToken, stats) {
     else unlinked.push(r)
   }
 
-  for (const g of result.items) {
-    if (g.recurringEventId) continue // edits to single instances of a repeating event aren't supported
+  const exceptionItems = result.items.filter(g => g.recurringEventId)
+
+  for (const g of result.items.filter(g => !g.recurringEventId)) {
     const local = byGoogleId.get(g.id)
 
     if (g.status === 'cancelled') {
@@ -246,16 +247,17 @@ async function pullChanges(token, syncToken, stats) {
           google_event_id: g.id, google_etag: g.etag,
           updated_at: match.updated_at, synced_at: match.updated_at,
         }).eq('id', match.id)
+        byGoogleId.set(g.id, { ...match, google_event_id: g.id })
         stats.linked++
       } else {
-        const { error } = await supabase.from('events').insert({
+        const { data: inserted, error } = await supabase.from('events').insert({
           ...fields,
           user_id: process.env.SYNC_USER_ID,
           google_event_id: g.id, google_etag: g.etag,
           updated_at: stamp, synced_at: stamp,
-        })
+        }).select().single()
         if (error) console.error('Insert failed:', g.summary, error.message)
-        else stats.pulled++
+        else { byGoogleId.set(g.id, inserted); stats.pulled++ }
       }
       continue
     }
@@ -268,18 +270,146 @@ async function pullChanges(token, syncToken, stats) {
       ...fields, google_etag: g.etag, updated_at: stamp, synced_at: stamp,
     }).eq('id', local.id)
     if (error) console.error('Update failed:', g.summary, error.message)
-    else stats.pulled++
+    else { byGoogleId.set(g.id, { ...local, ...fields }); stats.pulled++ }
   }
+
+  await pullExceptions(exceptionItems, byGoogleId, localRows || [], stats)
 
   return result.nextSyncToken
 }
 
+// Google's changes to single dates of a repeating event become exception rows in the app.
+function originalIso(g) {
+  const o = g.originalStartTime
+  if (o?.dateTime) return new Date(o.dateTime).toISOString()
+  if (o?.date) return `${o.date}T00:00:00.000Z`
+  return null
+}
+
+async function pullExceptions(items, byGoogleId, localRows, stats) {
+  const existing = localRows.filter(r => r.parent_id)
+
+  for (const g of items) {
+    const parent = byGoogleId.get(g.recurringEventId)
+    const orig = originalIso(g)
+    if (!parent || !orig) continue
+
+    const origMs = new Date(orig).getTime()
+    const stamp = g.updated || new Date().toISOString()
+    const local = byGoogleId.get(g.id) || existing.find(r =>
+      r.parent_id === parent.id && Math.abs(new Date(r.original_start).getTime() - origMs) < 60000)
+
+    let fields
+    if (g.status === 'cancelled') {
+      // Google sends no details for a deleted date, so borrow the series' details
+      const day = orig.slice(0, 10)
+      const duration = parent.end_time ? new Date(parent.end_time) - new Date(parent.start_time) : 3600000
+      fields = {
+        title: parent.title, location: parent.location, description: parent.description,
+        all_day: parent.all_day,
+        start_time: parent.all_day ? day : orig,
+        end_time: parent.all_day ? addDays(day, 1) : new Date(origMs + duration).toISOString(),
+        person: parent.person, category: parent.category, reminder: parent.reminder,
+        show_countdown: parent.show_countdown, color: parent.color,
+        is_cancelled: true,
+      }
+    } else {
+      if (!g.start || !g.end) continue
+      fields = { ...fromGoogle(g), is_cancelled: false }
+    }
+    fields = {
+      ...fields, recurrence: null, recurrence_end: null, google_rrule: null,
+      parent_id: parent.id, original_start: orig,
+    }
+
+    if (!local) {
+      const { data: inserted, error } = await supabase.from('events').insert({
+        ...fields,
+        user_id: process.env.SYNC_USER_ID,
+        google_event_id: g.id, google_etag: g.etag,
+        updated_at: stamp, synced_at: stamp,
+      }).select().single()
+      if (error) console.error('Exception insert failed:', g.id, error.message)
+      else { byGoogleId.set(g.id, inserted); existing.push(inserted); stats.pulled++ }
+      continue
+    }
+
+    if (local.google_etag === g.etag) continue
+    const dirty = !local.synced_at || new Date(local.updated_at) > new Date(local.synced_at)
+    if (dirty && new Date(local.updated_at) > new Date(stamp)) continue
+
+    const { error } = await supabase.from('events').update({
+      ...fields, google_event_id: g.id, google_etag: g.etag, updated_at: stamp, synced_at: stamp,
+    }).eq('id', local.id)
+    if (error) console.error('Exception update failed:', g.id, error.message)
+    else stats.pulled++
+  }
+}
+
+async function findInstance(token, parent, orig) {
+  const params = new URLSearchParams({
+    timeMin: new Date(orig.getTime() - 86400000).toISOString(),
+    timeMax: new Date(orig.getTime() + 2 * 86400000).toISOString(),
+    showDeleted: 'true',
+    maxResults: '50',
+  })
+  const res = await gfetch(token, `${API}/events/${parent.google_event_id}/instances?${params}`)
+  if (!res.ok) return null
+  const { items = [] } = await res.json()
+  const hit = items.find(i => {
+    const o = i.originalStartTime
+    if (!o) return false
+    if (o.date) return o.date === dateOnly(orig)
+    return Math.abs(new Date(o.dateTime).getTime() - orig.getTime()) < 60000
+  })
+  return hit?.id || null
+}
+
+// A change to one date of a repeating event is sent to that date's instance in Google.
+async function pushException(token, row, parent, stats) {
+  if (!parent?.google_event_id) return // the series isn't in Google yet; next run
+  try {
+    const orig = new Date(row.original_start)
+    const suffix = parent.all_day ? dateOnly(orig).replace(/-/g, '') : compact(orig.toISOString())
+    const id = row.google_event_id || `${parent.google_event_id}_${suffix}`
+
+    let body
+    if (row.is_cancelled) {
+      body = { status: 'cancelled' }
+    } else {
+      const { recurrence, ...rest } = toGoogle(row) // eslint-disable-line no-unused-vars
+      body = rest
+    }
+    const send = (eventId) =>
+      gfetch(token, `${API}/events/${eventId}`, { method: 'PATCH', body: JSON.stringify(body) })
+
+    let res = await send(id)
+    if (res.status === 404 && !row.google_event_id) {
+      const found = await findInstance(token, parent, orig)
+      if (found) res = await send(found)
+    }
+    if (!res.ok) {
+      console.error('Google exception push failed:', row.title, res.status, await res.text())
+      return
+    }
+    const g = await res.json()
+    await supabase.from('events').update({
+      google_event_id: g.id, google_etag: g.etag,
+      updated_at: g.updated, synced_at: g.updated,
+    }).eq('id', row.id)
+    stats.pushed++
+  } catch (err) {
+    console.error('Exception push error:', row.title, err.message)
+  }
+}
+
 async function pushChanges(token, stats) {
   const { data: rows } = await supabase.from('events').select('*')
+  const byId = new Map((rows || []).map(r => [r.id, r]))
   const pending = (rows || []).filter(r =>
     !r.google_event_id || !r.synced_at || new Date(r.updated_at) > new Date(r.synced_at))
 
-  await pool(pending, 4, async (row) => {
+  await pool(pending.filter(r => !r.parent_id), 4, async (row) => {
     try {
       const body = JSON.stringify(toGoogle(row))
       let res
@@ -301,11 +431,15 @@ async function pushChanges(token, stats) {
         google_event_id: g.id, google_etag: g.etag,
         updated_at: g.updated, synced_at: g.updated,
       }).eq('id', row.id)
+      row.google_event_id = g.id // exceptions below need their series' Google id
       stats.pushed++
     } catch (err) {
       console.error('Push error:', row.title, err.message)
     }
   })
+
+  await pool(pending.filter(r => r.parent_id), 4, (row) =>
+    pushException(token, row, byId.get(row.parent_id), stats))
 }
 
 // One-time reset: removes the events our sync created in Google (they carry our
