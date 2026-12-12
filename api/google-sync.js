@@ -317,6 +317,18 @@ export default async function handler(req, res) {
   const stats = { removedFromGoogle: 0, deletedInGoogle: 0, deletedLocally: 0, linked: 0, pulled: 0, pushed: 0 }
   try {
     const token = await getAccessToken()
+    if (req.query.inspect) {
+      // Read-only: show what Google holds for events whose title contains the text.
+      const all = await listChanges(token, null)
+      const q = String(req.query.inspect).toLowerCase()
+      return res.status(200).json(all.items
+        .filter(g => (g.summary || '').toLowerCase().includes(q))
+        .map(g => ({
+          id: g.id, status: g.status, summary: g.summary, start: g.start, recurrence: g.recurrence,
+          recurringEventId: g.recurringEventId, originalStartTime: g.originalStartTime,
+          updated: g.updated, creator: g.creator?.email, organizer: g.organizer?.email, link: g.htmlLink,
+        })))
+    }
     let syncToken = state?.sync_token
     if (req.query.reset === 'wipe-app-and-sync-created-google-events') {
       await resetAll(token, stats)
