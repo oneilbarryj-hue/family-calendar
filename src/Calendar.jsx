@@ -6,8 +6,8 @@ import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
-import { CalendarDays, Menu, Bell, X } from 'lucide-react'
-import { subscribeToPush } from './usePushNotifications'
+import { CalendarDays, Menu, Bell, BellOff, X } from 'lucide-react'
+import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
 const PERSON_COLORS = {
   chip: '#7C9EE8',
@@ -204,6 +204,22 @@ useEffect(() => {
   window.addEventListener('resize', handleResize)
   return () => window.removeEventListener('resize', handleResize)
 }, [])
+  const [pushState, setPushState] = useState('off')
+  useEffect(() => { getPushState().then(setPushState) }, [])
+
+  const toggleAlerts = async () => {
+    if (pushState === 'unsupported') {
+      alert('Notifications are not supported here. On iPhone, add the app to your Home Screen first.')
+    } else if (pushState === 'blocked') {
+      alert('Notifications are blocked. Allow them in your device or browser settings, then try again.')
+    } else if (pushState === 'on') {
+      await unsubscribeFromPush(session.user.id)
+    } else {
+      await subscribeToPush(session.user.id)
+    }
+    setPushState(await getPushState())
+  }
+
   const [form, setForm] = useState({
     title: '', start: '', end: '', allDay: false,
     person: 'family', category: 'other',
@@ -373,9 +389,10 @@ useEffect(() => {
 </h1>
         <div className="flex items-center gap-2">
           <button
-  onClick={() => subscribeToPush(session.user.id)}
+  onClick={toggleAlerts}
   className="text-xs text-indigo-500 font-semibold border border-indigo-200 rounded-full px-3 py-1 flex items-center gap-1">
-  <Bell size={14} /> Alerts
+  {pushState === 'on' ? <Bell size={14} /> : <BellOff size={14} />}
+  Alerts {pushState === 'on' ? 'On' : 'Off'}
 </button>
           <button onClick={() => setShowLegend(!showLegend)}
             className="text-xs text-indigo-500 font-semibold border border-indigo-200 rounded-full px-3 py-1">
