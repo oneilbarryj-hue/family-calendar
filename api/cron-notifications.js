@@ -41,9 +41,9 @@ console.log(`Found ${subscriptions.length} subscriptions and ${events?.length} e
     const reminderMs = (event.reminder || 30) * 60 * 1000
     const notifyAt = new Date(startTime.getTime() - reminderMs)
 
-    // Check if we should notify now (within 1 minute window)
-    const diff = Math.abs(notifyAt - now)
-    if (diff > 120000) continue
+    // Runs every minute: notify when the reminder time passed within the last minute
+    const diff = now - notifyAt
+    if (diff < 0 || diff >= 60000) continue
     console.log(`Event: ${event.title}, notifyAt: ${notifyAt}, now: ${now}, diff: ${diff}`)
 
     const timeStr = startTime.toLocaleTimeString('en-US', {
