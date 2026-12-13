@@ -5,12 +5,14 @@ import Calendar from './Calendar'
 import TodoList from './TodoList'
 import BuyList from './BuyList'
 import Countdown from './Countdown'
-import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Timer } from 'lucide-react'
+import Meals from './Meals'
+import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Timer, Utensils } from 'lucide-react'
 
 const NAV_ITEMS = [
   { key: 'calendar', label: 'Calendar', icon: CalendarIcon },
   { key: 'todo', label: 'To-Do', icon: CheckSquare },
   { key: 'buylist', label: 'Buy List', icon: ShoppingCart },
+  { key: 'meals', label: 'Meals', icon: Utensils },
   { key: 'countdown', label: 'Countdown', icon: Timer },
 ]
 
@@ -18,6 +20,10 @@ export default function App() {
   const [session, setSession] = useState(null)
   const [activeNav, setActiveNav] = useState('calendar')
   const [calendarEvents, setCalendarEvents] = useState([])
+  const [mealTarget, setMealTarget] = useState(null) // the night or menu tapped on the calendar
+
+  const goTo = (key) => { setMealTarget(null); setActiveNav(key) }
+  const openMeal = (target) => { setMealTarget(target); setActiveNav('meals') }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
@@ -42,7 +48,7 @@ export default function App() {
           const active = activeNav === item.key
           return (
             <button key={item.key}
-              onClick={() => setActiveNav(item.key)}
+              onClick={() => goTo(item.key)}
               className="w-[72px] flex flex-col items-center gap-1 py-3 rounded-2xl transition"
               style={{
                 background: active ? 'var(--surface)' : 'transparent',
@@ -58,9 +64,10 @@ export default function App() {
 
       {/* Main content */}
       <main className="flex-1 flex flex-col overflow-hidden min-w-0">
-        {activeNav === 'calendar' && <Calendar session={session} onEventsLoaded={setCalendarEvents} />}
+        {activeNav === 'calendar' && <Calendar session={session} onEventsLoaded={setCalendarEvents} onOpenMeal={openMeal} />}
         {activeNav === 'todo' && <TodoList session={session} />}
         {activeNav === 'buylist' && <BuyList session={session} />}
+        {activeNav === 'meals' && <Meals session={session} target={mealTarget} />}
         {activeNav === 'countdown' && <Countdown session={session} calendarEvents={calendarEvents} />}
       </main>
 
@@ -76,7 +83,7 @@ export default function App() {
           const active = activeNav === item.key
           return (
             <button key={item.key}
-              onClick={() => setActiveNav(item.key)}
+              onClick={() => goTo(item.key)}
               className="flex-1 flex flex-col items-center gap-0.5 py-2 rounded-[22px] transition"
               style={{
                 background: active ? 'var(--accent-soft)' : 'transparent',

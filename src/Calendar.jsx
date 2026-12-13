@@ -6,8 +6,9 @@ import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
-import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin } from 'lucide-react'
+import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin, Utensils, Star } from 'lucide-react'
 import WeatherIcon from './WeatherIcon'
+import { useMealData } from './mealData'
 import { tint, personColor, personInk, personTint } from './theme'
 import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
@@ -99,7 +100,9 @@ function Switch({ on, onChange }) {
 }
 
 // Custom Agenda/List View
-function AgendaView({ events, onEventClick, onDateClick, weather }) {
+function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal }) {
+  const [meals] = useMealData()
+  const showMeals = meals.ready && !meals.error
   // The edit form wants local "YYYY-MM-DDTHH:mm" strings for the occurrence that was tapped.
   const toEditable = (event, date) => {
     if (event.allDay) {
@@ -165,8 +168,12 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
 
   // Show today always, and any other day that has something on it
   const sections = days
-    .map((date, index) => ({ date, index, dayEvents: getEventsForDay(date) }))
-    .filter(s => s.index === 0 || s.dayEvents.length > 0)
+    .map((date, index) => ({
+      date, index, dayEvents: getEventsForDay(date),
+      dinner: meals.plan[fmtDay(date)],
+      menu: meals.menus.find(m => m.date === fmtDay(date)),
+    }))
+    .filter(s => s.index === 0 || s.dayEvents.length > 0 || s.dinner || s.menu)
 
   const dayTitle = (date, index) => {
     if (index === 0) return 'Today'
@@ -177,7 +184,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
   return (
     <div className="flex-1 overflow-y-auto px-5 md:px-8 pb-36 md:pb-10">
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 items-start max-w-[1600px] mx-auto">
-        {sections.map(({ date, index, dayEvents }) => {
+        {sections.map(({ date, index, dayEvents, dinner, menu }) => {
           const isToday = index === 0
           const w = getWeatherForDay(date)
           return (
@@ -246,6 +253,17 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
                   })}
                 </div>
               )}
+
+              {/* Dinner */}
+              {showMeals && (
+                <button
+                  onClick={() => onOpenMeal(menu ? { menuId: menu.id } : { date: fmtDay(date) })}
+                  className="mt-2 w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold transition active:scale-[0.99]"
+                  style={menu ? { background: '#fff4e2', color: '#85531a' } : { background: '#f6f4f0', color: dinner ? 'var(--ink)' : 'var(--muted)' }}>
+                  {menu ? <Star size={16} className="shrink-0" /> : dinner ? <Utensils size={16} className="shrink-0" /> : <Plus size={16} className="shrink-0" />}
+                  <span className="flex-1 min-w-0 break-words">{menu ? `${menu.name} menu` : dinner || 'Add dinner'}</span>
+                </button>
+              )}
             </section>
           )
         })}
@@ -254,7 +272,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather }) {
   )
 }
 
-export default function Calendar({ session, onEventsLoaded }) {
+export default function Calendar({ session, onEventsLoaded, onOpenMeal }) {
   const [events, setEvents] = useState([])
   const [modalOpen, setModalOpen] = useState(false)
   const [filterPerson, setFilterPerson] = useState(null)
@@ -629,6 +647,7 @@ useEffect(() => {
           onEventClick={openEdit}
           onDateClick={(date) => openNew(date)}
           weather={weather}
+          onOpenMeal={onOpenMeal}
         />
       )}
 
