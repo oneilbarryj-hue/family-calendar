@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { Plus, X, Trash2 } from 'lucide-react'
+import { COMMON_ITEMS } from './commonItems'
 
 const CATEGORIES = [
   { key: 'groceries', label: 'Groceries' },
@@ -9,10 +10,33 @@ const CATEGORIES = [
   { key: 'wishlist', label: 'Wish List' },
 ]
 
+const itemKey = (title) => title.trim().toLowerCase()
+
+// Things bought before come first, then common items. Matches the start of any word.
+function suggest(text, category, history, items) {
+  const typed = itemKey(text)
+  if (!typed) return []
+  const needed = new Set(items.filter(i => i.category === category && !i.completed).map(i => itemKey(i.title)))
+  const known = [
+    ...history.filter(h => h.category === category).map(h => h.title),
+    ...items.filter(i => i.category === category && i.completed).map(i => i.title),
+    ...(COMMON_ITEMS[category] || []),
+  ]
+  const found = new Map()
+  for (const title of known) {
+    const key = itemKey(title)
+    if (!needed.has(key) && !found.has(key) && (key.startsWith(typed) || key.includes(` ${typed}`))) found.set(key, title)
+  }
+  return [...found.values()].slice(0, 6)
+}
+
 export default function BuyList({ session }) {
   const [items, setItems] = useState([])
   const [activeTab, setActiveTab] = useState('groceries')
   const [newText, setNewText] = useState('')
+  const [history, setHistory] = useState([]) // stays empty until buy-history.sql has been run
+  const [forgetting, setForgetting] = useState(false)
+  const [notice, setNotice] = useState('')
 
   const fetchItems = async () => {
     const { data } = await supabase
@@ -20,6 +44,8 @@ export default function BuyList({ session }) {
       .select('*')
       .order('created_at', { ascending: true })
     setItems(data || [])
+    const past = await supabase.from('buy_history').select('*').order('times', { ascending: false })
+    setHistory(past.data || [])
   }
 
   useEffect(() => {
@@ -30,15 +56,25 @@ export default function BuyList({ session }) {
     return () => supabase.removeChannel(channel)
   }, [])
 
-  const addItem = async () => {
-    if (!newText.trim()) return
-    await supabase.from('buy_list').insert({
-      title: newText.trim(),
-      category: activeTab,
-      completed: false,
-      user_id: session.user.id,
-    })
+  const addItem = async (text = newText) => {
+    const title = text.trim()
+    if (!title) return
     setNewText('')
+    setNotice('')
+    const same = items.filter(i => i.category === activeTab && itemKey(i.title) === itemKey(title))
+    if (same.some(i => !i.completed)) return setNotice(`${title} is already on the list.`)
+    // A checked-off copy is moved back instead of added twice
+    if (same.length) await supabase.from('buy_list').update({ completed: false }).eq('id', same[0].id)
+    else {
+      await supabase.from('buy_list').insert({
+        title, category: activeTab, completed: false, user_id: session.user.id,
+      })
+    }
+    fetchItems()
+  }
+
+  const forgetItem = async (entry) => {
+    await supabase.from('buy_history').delete().eq('category', entry.category).eq('title', entry.title)
     fetchItems()
   }
 
@@ -65,6 +101,9 @@ export default function BuyList({ session }) {
   const checked = activeItems.filter(i => i.completed)
 
   const currentCat = CATEGORIES.find(c => c.key === activeTab)
+  const suggestions = suggest(newText, activeTab, history, items)
+  const onList = new Set(activeItems.map(i => itemKey(i.title)))
+  const buyAgain = history.filter(h => h.category === activeTab && !onList.has(itemKey(h.title))).slice(0, 15)
 
   return (
     <div className="flex-1 overflow-y-auto pb-36 md:pb-10">
@@ -79,7 +118,7 @@ export default function BuyList({ session }) {
         <div className="seg mb-4">
           {CATEGORIES.map(cat => (
             <button key={cat.key}
-              onClick={() => setActiveTab(cat.key)}
+              onClick={() => { setActiveTab(cat.key); setNotice(''); setForgetting(false) }}
               className={`seg-item !px-2 !text-[13px] ${activeTab === cat.key ? 'active' : ''}`}>
               {cat.label}
             </button>
@@ -93,14 +132,48 @@ export default function BuyList({ session }) {
               className="field"
               placeholder={`Add to ${currentCat?.label}...`}
               value={newText}
-              onChange={e => setNewText(e.target.value)}
+              onChange={e => { setNewText(e.target.value); setNotice('') }}
               onKeyDown={e => e.key === 'Enter' && addItem()}
             />
-            <button onClick={addItem} aria-label="Add item" className="btn btn-primary shrink-0 !px-4">
+            <button onClick={() => addItem()} aria-label="Add item" className="btn btn-primary shrink-0 !px-4">
               <Plus size={22} strokeWidth={3} />
             </button>
           </div>
+          {suggestions.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {suggestions.map(title => (
+                <button key={title} onClick={() => addItem(title)} onMouseDown={e => e.preventDefault()}
+                  className="chip !shadow-none" style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>
+                  <Plus size={14} strokeWidth={3} />{title}
+                </button>
+              ))}
+            </div>
+          )}
+          {notice && <p role="status" className="text-sm font-bold mt-2 pl-1" style={{ color: 'var(--muted)' }}>{notice}</p>}
         </div>
+
+        {buyAgain.length > 0 && (
+          <div className="mb-5">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <p className="lbl !mb-0">Buy again</p>
+              <button onClick={() => setForgetting(!forgetting)} className="text-xs font-extrabold"
+                style={{ color: 'var(--accent-ink)' }}>
+                {forgetting ? 'Done' : 'Edit'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {buyAgain.map(h => (
+                <button key={h.title} className="chip"
+                  aria-label={forgetting ? `Forget ${h.title}` : `Add ${h.title}`}
+                  onClick={() => forgetting ? forgetItem(h) : addItem(h.title)}
+                  style={forgetting ? { background: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}>
+                  {forgetting ? <X size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={3} />}
+                  {h.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* List */}
         <div className="space-y-2.5">

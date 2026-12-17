@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
-import { Plus, X, Trash2 } from 'lucide-react'
+import { Plus, X, Trash2, RotateCcw } from 'lucide-react'
 import { PERSONS, label, personColor, personInk, personTint } from './theme'
 
 export default function TodoList({ session }) {
@@ -9,6 +9,7 @@ export default function TodoList({ session }) {
   const [newPerson, setNewPerson] = useState('family')
   const [newDue, setNewDue] = useState('')
   const [filter, setFilter] = useState('all')
+  const [editing, setEditing] = useState(null) // the to-do being changed
 
   const fetchTodos = async () => {
     const { data } = await supabase
@@ -47,6 +48,18 @@ export default function TodoList({ session }) {
 
   const deleteTodo = async (id) => {
     await supabase.from('todos').delete().eq('id', id)
+    fetchTodos()
+  }
+
+  const saveEdit = async (completed = editing.completed) => {
+    if (!editing.title.trim()) return
+    await supabase.from('todos').update({
+      title: editing.title.trim(),
+      person: editing.person,
+      due_date: editing.due_date || null,
+      completed,
+    }).eq('id', editing.id)
+    setEditing(null)
     fetchTodos()
   }
 
@@ -127,7 +140,8 @@ export default function TodoList({ session }) {
             <div key={todo.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">
               <input type="checkbox" className="checkbox"
                 checked={todo.completed} onChange={() => toggleTodo(todo)} />
-              <div className="flex-1 min-w-0">
+              <button type="button" className="flex-1 min-w-0 text-left" aria-label={`Edit ${todo.title}`}
+                onClick={() => setEditing({ ...todo, due_date: todo.due_date ? todo.due_date.slice(0, 10) : '' })}>
                 <p className="text-[15px] font-bold break-words"
                   style={{ color: todo.completed ? 'var(--faint)' : 'var(--ink)', textDecoration: todo.completed ? 'line-through' : 'none' }}>
                   {todo.title}
@@ -143,7 +157,13 @@ export default function TodoList({ session }) {
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
+              {todo.completed && (
+                <button onClick={() => toggleTodo(todo)} aria-label="Move back to the list" title="Move back to the list"
+                  className="p-2 rounded-full" style={{ color: 'var(--accent-ink)' }}>
+                  <RotateCcw size={18} />
+                </button>
+              )}
               <button onClick={() => deleteTodo(todo.id)} aria-label="Delete"
                 className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
                 <X size={18} />
@@ -159,6 +179,36 @@ export default function TodoList({ session }) {
           </button>
         )}
       </div>
+
+      {editing && (
+        <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && setEditing(null)}>
+          <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Edit to-do">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xl font-extrabold">Edit to-do</h3>
+              <button className="icon-btn" onClick={() => setEditing(null)} aria-label="Close"><X size={20} /></button>
+            </div>
+            <label className="lbl" htmlFor="todo-title">To-do</label>
+            <input id="todo-title" className="field" value={editing.title}
+              onChange={e => setEditing({ ...editing, title: e.target.value })}
+              onKeyDown={e => e.key === 'Enter' && saveEdit()} />
+            <label className="lbl mt-4" htmlFor="todo-person">Assigned to</label>
+            <select id="todo-person" className="field" value={editing.person}
+              onChange={e => setEditing({ ...editing, person: e.target.value })}>
+              {PERSONS.map(p => <option key={p} value={p}>{label(p)}</option>)}
+            </select>
+            <label className="lbl mt-4" htmlFor="todo-due">Due date (optional)</label>
+            <input id="todo-due" type="date" className="field" value={editing.due_date}
+              onChange={e => setEditing({ ...editing, due_date: e.target.value })} />
+            <div className="flex flex-wrap gap-2 mt-5">
+              <button className="btn btn-primary" onClick={() => saveEdit()}>Save</button>
+              {editing.completed && (
+                <button className="btn btn-soft" onClick={() => saveEdit(false)}><RotateCcw size={16} />Move back to list</button>
+              )}
+              <button className="btn btn-danger" onClick={() => { deleteTodo(editing.id); setEditing(null) }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
