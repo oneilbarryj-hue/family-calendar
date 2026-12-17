@@ -6,9 +6,10 @@ import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
-import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin, Utensils, Star } from 'lucide-react'
+import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin, Utensils, Star, Flag } from 'lucide-react'
 import WeatherIcon from './WeatherIcon'
 import { useMealData } from './mealData'
+import { usHolidays } from './holidays'
 import { tint, personColor, personInk, personTint } from './theme'
 import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
@@ -99,8 +100,18 @@ function Switch({ on, onChange }) {
   )
 }
 
+const THIS_YEAR = new Date().getFullYear()
+const HOLIDAYS = usHolidays(THIS_YEAR - 2, THIS_YEAR + 3)
+const HOLIDAY_STYLE = { background: '#e9f5ec', color: '#2f6b45' }
+// Read-only all-day entries for the Week and Month views
+const HOLIDAY_EVENTS = HOLIDAYS.map(h => ({
+  id: `holiday-${h.date}-${h.name}`, title: h.name, start: h.date, allDay: true,
+  backgroundColor: 'transparent', borderColor: 'transparent',
+  extendedProps: { holiday: true },
+}))
+
 // Custom Agenda/List View
-function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal }) {
+function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, showHolidays }) {
   const [meals] = useMealData()
   const showMeals = meals.ready && !meals.error
   // The edit form wants local "YYYY-MM-DDTHH:mm" strings for the occurrence that was tapped.
@@ -172,8 +183,9 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal }) 
       date, index, dayEvents: getEventsForDay(date),
       dinner: meals.plan[fmtDay(date)],
       menu: meals.menus.find(m => m.date === fmtDay(date)),
+      holidays: showHolidays ? HOLIDAYS.filter(h => h.date === fmtDay(date)) : [],
     }))
-    .filter(s => s.index === 0 || s.dayEvents.length > 0 || s.dinner || s.menu)
+    .filter(s => s.index === 0 || s.dayEvents.length > 0 || s.dinner || s.menu || s.holidays.length > 0)
 
   const dayTitle = (date, index) => {
     if (index === 0) return 'Today'
@@ -184,7 +196,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal }) 
   return (
     <div className="flex-1 overflow-y-auto px-5 md:px-8 pb-36 md:pb-10">
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 items-start max-w-[1600px] mx-auto">
-        {sections.map(({ date, index, dayEvents, dinner, menu }) => {
+        {sections.map(({ date, index, dayEvents, dinner, menu, holidays }) => {
           const isToday = index === 0
           const w = getWeatherForDay(date)
           return (
@@ -210,8 +222,15 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal }) 
                 )}
               </div>
 
+              {holidays.map(h => (
+                <div key={h.name} className="mb-2 flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-extrabold" style={HOLIDAY_STYLE}>
+                  <Flag size={15} className="shrink-0" />
+                  <span className="min-w-0 break-words">{h.name}</span>
+                </div>
+              ))}
+
               {/* Events */}
-              {dayEvents.length === 0 ? (
+              {dayEvents.length === 0 && holidays.length > 0 ? null : dayEvents.length === 0 ? (
                 <p className="text-sm font-bold py-3 text-center" style={{ color: 'var(--faint)' }}>Nothing planned today</p>
               ) : (
                 <div className="space-y-2">
@@ -280,6 +299,11 @@ const [filterCategory, setFilterCategory] = useState(null)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [view, setView] = useState('agenda')
   const [showLegend, setShowLegend] = useState(false)
+  const [showHolidays, setShowHolidays] = useState(() => localStorage.getItem('showHolidays') !== 'off')
+  const toggleHolidays = () => {
+    localStorage.setItem('showHolidays', showHolidays ? 'off' : 'on')
+    setShowHolidays(!showHolidays)
+  }
   const [weather, setWeather] = useState({})
 const [isMobile, setIsMobile] = useState(window.innerWidth < 768)
 
@@ -616,6 +640,12 @@ useEffect(() => {
                 )
               })}
             </div>
+            <p className="lbl mt-4">Show</p>
+            <button onClick={toggleHolidays} aria-pressed={showHolidays} className="chip"
+              style={showHolidays ? { ...HOLIDAY_STYLE, boxShadow: 'inset 0 0 0 2px #7cbf92' } : { opacity: 0.6 }}>
+              <Flag size={14} />
+              US holidays
+            </button>
             {filtersActive && (
               <button onClick={() => { setFilterPerson(null); setFilterCategory(null) }}
                 className="mt-3 text-sm font-extrabold" style={{ color: 'var(--danger)' }}>
@@ -648,6 +678,7 @@ useEffect(() => {
           onDateClick={(date) => openNew(date)}
           weather={weather}
           onOpenMeal={onOpenMeal}
+          showHolidays={showHolidays}
         />
       )}
 
@@ -697,11 +728,11 @@ useEffect(() => {
               center: 'title',
               right: 'today',
             }}
-            events={filteredEvents}
+            events={showHolidays ? [...filteredEvents, ...HOLIDAY_EVENTS] : filteredEvents}
             selectable={true}
             selectMirror={true}
             dateClick={(info) => openNew({ startStr: info.dateStr, allDay: info.allDay })}
-            eventClick={openEdit}
+            eventClick={(info) => { if (!info.event.extendedProps.holiday) openEdit(info) }}
             height="100%"
             slotMinTime="06:00:00"
             slotMaxTime="21:00:00"
@@ -748,6 +779,17 @@ useEffect(() => {
             eventContent={(arg) => {
               const person = arg.event.extendedProps?.person
               const isGrid = arg.view.type.startsWith('timeGrid')
+              if (arg.event.extendedProps?.holiday) {
+                return (
+                  <div title={arg.event.title} style={{
+                    ...HOLIDAY_STYLE, borderRadius: isGrid ? '12px' : '9999px', padding: '2px 9px', width: '100%',
+                    fontSize: '0.73rem', fontWeight: 800, lineHeight: '1.3', overflow: 'hidden',
+                    whiteSpace: isGrid ? 'normal' : 'nowrap', textOverflow: 'ellipsis', cursor: 'default',
+                  }}>
+                    {arg.event.title}
+                  </div>
+                )
+              }
               return (
                 <div style={{
                   background: personTint(person, 0.62),
