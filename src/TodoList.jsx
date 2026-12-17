@@ -116,17 +116,17 @@ export default function TodoList({ session }) {
           checked={todo.completed} onChange={() => toggleTodo(todo)} />
         <button type="button" className="flex-1 min-w-0 text-left" aria-label={`Edit ${todo.title}`}
           onClick={() => setEditing({ ...todo, due_date: todo.due_date ? todo.due_date.slice(0, 10) : '' })}>
-          <p className="text-[15px] font-bold break-words"
+          <p className="text-[15px] font-medium break-words"
             style={{ color: todo.completed ? 'var(--faint)' : 'var(--ink)', textDecoration: todo.completed ? 'line-through' : 'none' }}>
             {todo.title}
           </p>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full"
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full"
               style={{ background: personTint(todo.person), color: personInk(todo.person) }}>
               {label(todo.person)}
             </span>
             {todo.due_date && (
-              <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+              <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
                 Due {new Date(todo.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
               </span>
             )}
@@ -150,7 +150,7 @@ export default function TodoList({ session }) {
       <div className="max-w-3xl w-full mx-auto px-5 md:px-8 pt-6">
         {/* Header */}
         <h2 className="page-title">To-Do</h2>
-        <p className="text-sm font-bold mt-1 mb-5" style={{ color: 'var(--muted)' }}>
+        <p className="text-sm font-medium mt-1 mb-5" style={{ color: 'var(--muted)' }}>
           {openCount === 0 ? 'All caught up' : `${openCount} to do`}
         </p>
 
@@ -199,7 +199,7 @@ export default function TodoList({ session }) {
         {/* List */}
         <div className="space-y-2.5 mt-2">
           {filtered.length === 0 && (
-            <p className="text-center text-sm font-bold pt-10" style={{ color: 'var(--faint)' }}>Nothing here</p>
+            <p className="text-center text-sm font-medium pt-10" style={{ color: 'var(--faint)' }}>Nothing here</p>
           )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
             <SortableContext items={open.map(t => t.id)} strategy={verticalListSortingStrategy}>
@@ -228,7 +228,7 @@ export default function TodoList({ session }) {
         <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && setEditing(null)}>
           <div className="modal-sheet" role="dialog" aria-modal="true" aria-label="Edit to-do">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xl font-extrabold">Edit to-do</h3>
+              <h3 className="text-xl font-bold">Edit to-do</h3>
               <button className="icon-btn" onClick={() => setEditing(null)} aria-label="Close"><X size={20} /></button>
             </div>
             <label className="lbl" htmlFor="todo-title">To-do</label>

@@ -13,14 +13,6 @@ import { usHolidays } from './holidays'
 import { tint, personColor, personInk, personTint } from './theme'
 import { getPushState, subscribeToPush, unsubscribeFromPush } from './usePushNotifications'
 
-const PERSON_COLORS = {
-  chip: '#7C9EE8',
-  cristina: '#E88FAD',
-  lucia: '#E8A87C',
-  bennett: '#7CC4E8',
-  family: '#7CCFB8',
-}
-
 const CATEGORY_COLORS = {
   work: '#A0A8C8',
   school: '#B5A8E8',
@@ -35,7 +27,7 @@ const CATEGORIES = ['work', 'school', 'health', 'sports', 'social', 'other']
 const RECURRENCE = ['none', 'weekly', 'monthly', 'annually']
 
 function getColor(person) {
-  return PERSON_COLORS[person] || '#7CCFB8'
+  return personColor(person)
 }
 
 function label(str) {
@@ -93,7 +85,7 @@ function Switch({ on, onChange }) {
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
       className="relative w-12 h-7 rounded-full transition shrink-0"
-      style={{ background: on ? 'var(--accent)' : '#dcd8d0' }}>
+      style={{ background: on ? 'var(--accent)' : '#D3D6CA' }}>
       <span className="absolute top-1 w-5 h-5 bg-white rounded-full shadow transition-all"
         style={{ left: on ? '24px' : '4px' }} />
     </button>
@@ -102,7 +94,7 @@ function Switch({ on, onChange }) {
 
 const THIS_YEAR = new Date().getFullYear()
 const HOLIDAYS = usHolidays(THIS_YEAR - 2, THIS_YEAR + 3)
-const HOLIDAY_STYLE = { background: '#e9f5ec', color: '#2f6b45' }
+const HOLIDAY_STYLE = { background: '#FBEFD8', color: '#7A5310' }
 // Read-only all-day entries for the Week and Month views
 const HOLIDAY_EVENTS = HOLIDAYS.map(h => ({
   id: `holiday-${h.date}-${h.name}`, title: h.name, start: h.date, allDay: true,
@@ -201,20 +193,20 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
           const w = getWeatherForDay(date)
           return (
             <section key={index} className="card p-4 md:p-5"
-              style={isToday ? { boxShadow: '0 0 0 2px #dfe2ff, var(--shadow-sm)' } : undefined}>
+              style={isToday ? { boxShadow: '0 0 0 2px var(--hi), var(--shadow-sm)' } : undefined}>
               {/* Day header */}
               <div className="flex items-center justify-between mb-3 cursor-pointer" onClick={() => onDateClick(date)}>
                 <div className="flex items-baseline gap-2">
-                  <h3 className="text-xl font-extrabold tracking-tight"
-                    style={{ color: isToday ? 'var(--accent-ink)' : 'var(--ink)' }}>
+                  <h3 className="text-xl font-bold tracking-tight"
+                    style={{ color: isToday ? 'var(--hi)' : 'var(--ink)' }}>
                     {dayTitle(date, index)}
                   </h3>
-                  <span className="text-sm font-bold" style={{ color: 'var(--muted)' }}>
+                  <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
                     {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
                 {w && (
-                  <div className="flex items-center gap-1.5 text-sm font-bold" style={{ color: 'var(--muted)' }}>
+                  <div className="flex items-center gap-1.5 text-sm font-medium" style={{ color: 'var(--muted)' }}>
                     <WeatherIcon code={w.code} size={16} />
                     <span style={{ color: '#e5736f' }}>{w.high}°</span>
                     <span style={{ color: '#6aa5e8' }}>{w.low}°</span>
@@ -223,7 +215,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
               </div>
 
               {holidays.map(h => (
-                <div key={h.name} className="mb-2 flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-extrabold" style={HOLIDAY_STYLE}>
+                <div key={h.name} className="mb-2 flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-semibold" style={HOLIDAY_STYLE}>
                   <Flag size={15} className="shrink-0" />
                   <span className="min-w-0 break-words">{h.name}</span>
                 </div>
@@ -231,7 +223,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
 
               {/* Events */}
               {dayEvents.length === 0 && holidays.length > 0 ? null : dayEvents.length === 0 ? (
-                <p className="text-sm font-bold py-3 text-center" style={{ color: 'var(--faint)' }}>Nothing planned today</p>
+                <p className="text-sm font-medium py-3 text-center" style={{ color: 'var(--faint)' }}>Nothing planned today</p>
               ) : (
                 <div className="space-y-2">
                   {dayEvents.map(event => {
@@ -247,10 +239,10 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
                       >
                         <span className="w-1.5 self-stretch rounded-full shrink-0" style={{ background: personColor(person) }} />
                         <div className="flex-1 min-w-0">
-                          <div className="font-extrabold text-[15px] leading-snug break-words" style={{ color: 'var(--ink)' }}>
+                          <div className="font-semibold text-[15px] leading-snug break-words" style={{ color: 'var(--ink)' }}>
                             {event.extendedProps?.rawTitle || event.title}
                           </div>
-                          <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 text-xs font-bold mt-0.5" style={{ color: ink }}>
+                          <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 text-xs font-medium mt-0.5" style={{ color: ink }}>
                             <span>
                               {event.allDay
                                 ? 'All day'
@@ -277,8 +269,8 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
               {showMeals && (
                 <button
                   onClick={() => onOpenMeal(menu ? { menuId: menu.id } : { date: fmtDay(date) })}
-                  className="mt-2 w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold transition active:scale-[0.99]"
-                  style={menu ? { background: '#fff4e2', color: '#85531a' } : { background: '#f6f4f0', color: dinner ? 'var(--ink)' : 'var(--muted)' }}>
+                  className="mt-2 w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium transition active:scale-[0.99]"
+                  style={menu || dinner ? { background: 'var(--meal)', color: 'var(--meal-ink)' } : { background: 'var(--soft)', color: 'var(--muted)' }}>
                   {menu ? <Star size={16} className="shrink-0" /> : dinner ? <Utensils size={16} className="shrink-0" /> : <Plus size={16} className="shrink-0" />}
                   <span className="flex-1 min-w-0 break-words">{menu ? `${menu.name} menu` : dinner || 'Add dinner'}</span>
                 </button>
@@ -631,7 +623,7 @@ useEffect(() => {
       <div className={`px-5 md:px-8 shrink-0 ${compact ? 'pt-3 pb-2' : 'pt-5 md:pt-7 pb-3'}`}>
         <div className="flex items-start justify-between gap-3">
           {compact ? (
-            <h1 className="text-xl font-extrabold self-center min-w-0">
+            <h1 className="text-xl font-bold self-center min-w-0">
               {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
               {todayWeather && (
                 <span className="ml-2 text-sm" style={{ color: 'var(--muted)' }}>{todayWeather.high}° / {todayWeather.low}°</span>
@@ -639,14 +631,14 @@ useEffect(() => {
             </h1>
           ) : (
             <div className="min-w-0">
-              <p className="text-xs font-extrabold uppercase tracking-widest" style={{ color: 'var(--accent-ink)' }}>
+              <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--accent-ink)' }}>
                 ONeil Family
               </p>
               <h1 className="page-title mt-0.5">
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
               </h1>
               {todayWeather && (
-                <p className="text-sm font-bold mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
+                <p className="text-sm font-medium mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
                   <WeatherIcon code={todayWeather.code} size={18} />
                   <span>{todayWeather.high}° / {todayWeather.low}°</span>
                 </p>
@@ -709,13 +701,13 @@ useEffect(() => {
             </div>
             <p className="lbl mt-4">Show</p>
             <button onClick={toggleHolidays} aria-pressed={showHolidays} className="chip"
-              style={showHolidays ? { ...HOLIDAY_STYLE, boxShadow: 'inset 0 0 0 2px #7cbf92' } : { opacity: 0.6 }}>
+              style={showHolidays ? { ...HOLIDAY_STYLE, boxShadow: 'inset 0 0 0 2px #D9A85A' } : { opacity: 0.6 }}>
               <Flag size={14} />
               US holidays
             </button>
             {filtersActive && (
               <button onClick={() => { setFilterPerson(null); setFilterCategory(null) }}
-                className="mt-3 text-sm font-extrabold" style={{ color: 'var(--danger)' }}>
+                className="mt-3 text-sm font-semibold" style={{ color: 'var(--danger)' }}>
                 Clear filters
               </button>
             )}
@@ -754,23 +746,23 @@ useEffect(() => {
         <div ref={gridRef} onTouchStart={compact ? swipeStart : undefined} onTouchEnd={compact ? swipeEnd : undefined}
           className={`flex-1 min-h-0 card md:mx-8 md:mb-6 md:p-4 overflow-hidden ${compact ? 'mx-2 mb-[88px] p-1' : 'mx-5 mb-28 p-2'}`}>
           <style>{`
-            .fc { font-family: 'Nunito', sans-serif; --fc-border-color: #f0ece6; --fc-today-bg-color: #f6f5ff; --fc-page-bg-color: transparent; }
+            .fc { font-family: 'Plus Jakarta Sans', sans-serif; --fc-border-color: #EAE9E0; --fc-today-bg-color: var(--hi-soft); --fc-page-bg-color: transparent; }
             .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-            .fc .fc-toolbar-title { font-size: 1.25rem; font-weight: 800; color: #2a2d3e; letter-spacing: -0.01em; }
-            .fc .fc-button { padding: 8px 12px; font-size: 0.8rem; border-radius: 14px; border: none; background: #f3f0eb; color: #555a70; font-weight: 800; box-shadow: none !important; }
-            .fc .fc-button:hover { background: #ebe7e0; }
+            .fc .fc-toolbar-title { font-size: 1.25rem; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
+            .fc .fc-button { padding: 8px 12px; font-size: 0.8rem; border-radius: 14px; border: none; background: var(--soft); color: var(--soft-ink); font-weight: 600; box-shadow: none !important; }
+            .fc .fc-button:hover { background: #E6E9DE; }
             .fc .fc-button:active { transform: scale(0.96); }
-            .fc .fc-today-button { background: #eef0ff !important; color: #4f46e5 !important; }
+            .fc .fc-today-button { background: var(--accent-soft) !important; color: var(--accent-ink) !important; }
             .fc .fc-today-button:disabled { opacity: 0.5; }
             .fc .fc-col-header-cell { border: none; background: transparent; }
-            .fc .fc-col-header-cell-cushion { font-size: 0.72rem; font-weight: 800; padding: 6px 0 4px; text-decoration: none; color: #8b90a3; text-transform: uppercase; letter-spacing: 0.08em; }
-            .fc .fc-col-header { border-bottom: 1px solid #f0ece6; }
-            .fc .fc-day-today .fc-col-header-cell-cushion { color: #4f46e5 !important; }
-            .fc .fc-timegrid-slot-label { font-size: 0.68rem; color: #b9bccb; font-weight: 700; border: none; padding-right: 6px; vertical-align: top; }
+            .fc .fc-col-header-cell-cushion { font-size: 0.72rem; font-weight: 600; padding: 6px 0 4px; text-decoration: none; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+            .fc .fc-col-header { border-bottom: 1px solid #EAE9E0; }
+            .fc .fc-day-today .fc-col-header-cell-cushion { color: var(--hi) !important; }
+            .fc .fc-timegrid-slot-label { font-size: 0.68rem; color: var(--faint); font-weight: 500; border: none; padding-right: 6px; vertical-align: top; }
             .fc .fc-timegrid-slot-label-cushion { padding: 0 6px 0 0; }
-            .fc .fc-timegrid-slot { border-color: #f6f3ee; height: 44px; }
+            .fc .fc-timegrid-slot { border-color: #F1F1EA; height: 44px; }
             .fc .fc-timegrid-slot-minor { border-color: transparent; }
-            .fc td, .fc th { border-color: #f0ece6; }
+            .fc td, .fc th { border-color: #EAE9E0; }
             .fc .fc-scrollgrid { border: none; }
             .fc .fc-scrollgrid-section > td { border: none; }
             .fc .fc-timegrid-axis { border: none; }
@@ -781,10 +773,10 @@ useEffect(() => {
             .fc .fc-daygrid-event-harness { margin-bottom: 1px; }
             .fc .fc-timegrid-now-indicator-line { border-color: #e5484d; border-width: 2px; }
             .fc .fc-timegrid-now-indicator-arrow { border-color: #e5484d; }
-            .fc .fc-daygrid-day-number { font-size: 0.8rem; font-weight: 800; color: #8b90a3; text-decoration: none; padding: 6px 8px; }
-            .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { color: #fff; background: #6366f1; border-radius: 9999px; min-width: 26px; height: 26px; margin: 4px; padding: 0; display: flex; align-items: center; justify-content: center; }
-            .fc .fc-daygrid-more-link { font-size: 0.72rem; font-weight: 800; color: #6366f1; padding-left: 6px; }
-            .fc .fc-timegrid-axis-cushion { font-size: 0.68rem; font-weight: 700; color: #b9bccb; }
+            .fc .fc-daygrid-day-number { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-decoration: none; padding: 6px 8px; }
+            .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { color: #fff; background: var(--hi); border-radius: 9999px; min-width: 26px; height: 26px; margin: 4px; padding: 0; display: flex; align-items: center; justify-content: center; }
+            .fc .fc-daygrid-more-link { font-size: 0.72rem; font-weight: 600; color: var(--accent); padding-left: 6px; }
+            .fc .fc-timegrid-axis-cushion { font-size: 0.68rem; font-weight: 500; color: var(--faint); }
             .fc .fc-list-event-dot { display: none; }
             @media (max-width: 767px) {
               .fc .fc-toolbar { margin: 4px 4px 6px; }
@@ -839,7 +831,7 @@ useEffect(() => {
 }}
             dayHeaderContent={(args) => {
               if (args.view.type === 'dayGridMonth') {
-                return <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#8b90a3' }}>{args.text}</span>
+                return <span style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--muted)' }}>{args.text}</span>
               }
               const d = new Date(args.date)
               const dateStr = d.getFullYear() + '-' +
@@ -850,19 +842,19 @@ useEffect(() => {
               const dayNum = d.getDate()
               return (
                 <div style={{ textAlign: 'center', padding: '4px 0' }}>
-                  <div style={{ fontSize: '0.72rem', color: args.isToday ? '#4f46e5' : '#8b90a3', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '800' }}>
+                  <div style={{ fontSize: '0.72rem', color: args.isToday ? 'var(--hi)' : 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '600' }}>
                     {dayName}
                   </div>
-                  <div style={{ fontSize: '1.05rem', fontWeight: '800', color: args.isToday ? '#4f46e5' : '#2a2d3e' }}>
+                  <div style={{ fontSize: '1.05rem', fontWeight: '600', color: args.isToday ? 'var(--hi)' : 'var(--ink)' }}>
                     {dayNum}
                   </div>
                   {w && view === 'timeGridWeek' && isMobile && (
-                    <div style={{ fontSize: '0.65rem', fontWeight: 700 }}>
+                    <div style={{ fontSize: '0.65rem', fontWeight: 500 }}>
                       <span style={{ color: '#e5736f' }}>{w.high}°</span> <span style={{ color: '#6aa5e8' }}>{w.low}°</span>
                     </div>
                   )}
                   {w && view === 'timeGridWeek' && !isMobile && (
-                    <div style={{ fontSize: '0.68rem', color: '#8b90a3', lineHeight: '1.4', fontWeight: '700' }}>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--muted)', lineHeight: '1.4', fontWeight: '500' }}>
                       <div style={{ display: 'flex', justifyContent: 'center' }}><WeatherIcon code={w.code} size={15} /></div>
                       <div style={{ color: '#e5736f' }}>{w.high}°</div>
                       <div style={{ color: '#6aa5e8' }}>{w.low}°</div>
@@ -877,8 +869,8 @@ useEffect(() => {
               const tiny = phoneMonth ? { borderRadius: '4px', padding: '0 2px', fontSize: '0.6rem', textOverflow: 'clip' } : {}
               if (arg.event.extendedProps?.meal) {
                 return (
-                  <div style={{ background: '#f6f4f0', color: '#5c6075', borderRadius: '8px', padding: '1px 5px', width: '100%',
-                    fontSize: '0.68rem', fontWeight: 800, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                  <div style={{ background: 'var(--meal)', color: 'var(--meal-ink)', borderRadius: '8px', padding: '1px 5px', width: '100%',
+                    fontSize: '0.68rem', fontWeight: 600, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
                     {arg.event.title}
                   </div>
                 )
@@ -887,7 +879,7 @@ useEffect(() => {
                 return (
                   <div title={arg.event.title} style={{
                     ...HOLIDAY_STYLE, borderRadius: isGrid ? '12px' : '9999px', padding: '2px 9px', width: '100%',
-                    fontSize: '0.73rem', fontWeight: 800, lineHeight: '1.3', overflow: 'hidden',
+                    fontSize: '0.73rem', fontWeight: 600, lineHeight: '1.3', overflow: 'hidden',
                     whiteSpace: isGrid ? 'normal' : 'nowrap', textOverflow: 'ellipsis', cursor: 'default', ...tiny,
                   }}>
                     {arg.event.title}
@@ -896,12 +888,12 @@ useEffect(() => {
               }
               return (
                 <div style={{
-                  background: personTint(person, 0.62),
+                  background: personTint(person),
                   color: personInk(person),
                   borderRadius: isGrid ? '12px' : '9999px',
                   padding: isGrid ? '4px 8px' : '2px 9px',
                   fontSize: '0.73rem',
-                  fontWeight: '800',
+                  fontWeight: '600',
                   overflow: 'hidden',
                   whiteSpace: isGrid ? 'normal' : 'nowrap',
                   textOverflow: 'ellipsis',
@@ -913,11 +905,11 @@ useEffect(() => {
                   ...tiny,
                 }}>
                   {isGrid && arg.timeText && !phoneWeek && (
-                    <div style={{ fontSize: '0.65rem', opacity: 0.8, fontWeight: 700 }}>{arg.timeText}</div>
+                    <div style={{ fontSize: '0.65rem', opacity: 0.8, fontWeight: 500 }}>{arg.timeText}</div>
                   )}
                   {arg.event.extendedProps?.rawTitle || arg.event.title}
                   {phoneWeek && isGrid && !arg.event.allDay && (
-                    <div style={{ fontSize: '0.62rem', opacity: 0.8, fontWeight: 700 }}>{formatTime(arg.event.start)}</div>
+                    <div style={{ fontSize: '0.62rem', opacity: 0.8, fontWeight: 500 }}>{formatTime(arg.event.start)}</div>
                   )}
                 </div>
               )
@@ -931,22 +923,22 @@ useEffect(() => {
         <div className="modal-backdrop" onClick={() => setDaySheet(null)}>
           <div className="modal-sheet space-y-2" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-extrabold">
+              <h3 className="text-xl font-bold">
                 {daySheet.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
               </h3>
               <button className="icon-btn" onClick={() => setDaySheet(null)} aria-label="Close"><X size={20} /></button>
             </div>
-            {daySheet.list.length === 0 && <p className="text-sm font-bold py-2" style={{ color: 'var(--muted)' }}>Nothing planned</p>}
+            {daySheet.list.length === 0 && <p className="text-sm font-medium py-2" style={{ color: 'var(--muted)' }}>Nothing planned</p>}
             {daySheet.list.map(e => e.extendedProps.holiday ? (
-              <div key={e.id} className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-extrabold" style={HOLIDAY_STYLE}>
+              <div key={e.id} className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-semibold" style={HOLIDAY_STYLE}>
                 <Flag size={15} className="shrink-0" />{e.title}
               </div>
             ) : (
               <button key={`${e.id}-${e.startStr}`} className="w-full text-left rounded-[20px] py-3 px-4"
                 style={{ background: personTint(e.extendedProps.person, 0.76) }}
                 onClick={() => { setDaySheet(null); openEdit(e) }}>
-                <span className="block font-extrabold break-words">{e.extendedProps.rawTitle || e.title}</span>
-                <span className="block text-xs font-bold" style={{ color: personInk(e.extendedProps.person) }}>
+                <span className="block font-semibold break-words">{e.extendedProps.rawTitle || e.title}</span>
+                <span className="block text-xs font-medium" style={{ color: personInk(e.extendedProps.person) }}>
                   {e.allDay ? 'All day' : `${formatTime(e.start)}${e.end ? ` – ${formatTime(e.end)}` : ''}`} · {label(e.extendedProps.person || 'family')}
                 </span>
               </button>
@@ -955,8 +947,8 @@ useEffect(() => {
               const date = fmtDay(daySheet.date)
               const menu = meals.menus.find(m => m.date === date)
               return (
-                <button className="w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold"
-                  style={{ background: '#f6f4f0' }}
+                <button className="w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium"
+                  style={{ background: 'var(--soft)' }}
                   onClick={() => onOpenMeal(menu ? { menuId: menu.id } : { date })}>
                   <Utensils size={16} className="shrink-0" />{menu ? `${menu.name} menu` : meals.plan[date] || 'Add dinner'}
                 </button>
@@ -982,8 +974,8 @@ useEffect(() => {
         className="fixed right-5 md:right-8 md:bottom-8 w-16 h-16 text-white rounded-full flex items-center justify-center z-40 transition active:scale-95"
         style={{
           bottom: isMobile ? 'calc(env(safe-area-inset-bottom) + 96px)' : undefined,
-          background: 'linear-gradient(135deg, #7c83ff, #6366f1)',
-          boxShadow: '0 12px 28px rgba(99,102,241,0.4)',
+          background: 'linear-gradient(135deg, #4A7B64, #3F6B57)',
+          boxShadow: '0 12px 28px rgba(63,107,87,0.4)',
         }}>
         <Plus size={30} strokeWidth={2.8} />
       </button>
@@ -992,8 +984,8 @@ useEffect(() => {
       {scopePrompt && (
         <div className="modal-backdrop" onClick={() => setScopePrompt(null)}>
           <div className="modal-sheet space-y-3" onClick={e => e.stopPropagation()}>
-            <h2 className="text-xl font-extrabold">Repeating event</h2>
-            <p className="text-sm font-bold" style={{ color: 'var(--muted)' }}>
+            <h2 className="text-xl font-bold">Repeating event</h2>
+            <p className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
               Which events do you want to change?
             </p>
             <button onClick={() => beginEdit(scopePrompt, 'one')} className="btn btn-primary w-full">
@@ -1002,7 +994,7 @@ useEffect(() => {
             <button onClick={() => beginEdit(scopePrompt, 'all')} className="btn btn-soft w-full">
               All events in the series
             </button>
-            <button onClick={() => setScopePrompt(null)} className="w-full py-2 text-sm font-extrabold" style={{ color: 'var(--muted)' }}>
+            <button onClick={() => setScopePrompt(null)} className="w-full py-2 text-sm font-semibold" style={{ color: 'var(--muted)' }}>
               Cancel
             </button>
           </div>
@@ -1015,27 +1007,27 @@ useEffect(() => {
           <div className="modal-sheet space-y-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-extrabold">{selectedEvent ? 'Edit event' : 'New event'}</h2>
+                <h2 className="text-xl font-bold">{selectedEvent ? 'Edit event' : 'New event'}</h2>
                 {selectedEvent && isSeriesEdit() && (
-                  <p className="text-xs font-bold mt-0.5" style={{ color: 'var(--muted)' }}>
+                  <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--muted)' }}>
                     {editScope === 'one' ? 'Only this event' : 'All events in the series'}
                   </p>
                 )}
               </div>
               <button onClick={() => setModalOpen(false)} aria-label="Close"
-                className="icon-btn !shadow-none" style={{ background: '#f3f0eb' }}>
+                className="icon-btn !shadow-none" style={{ background: 'var(--soft)' }}>
                 <X size={20} />
               </button>
             </div>
 
             <input
-              className="field !text-lg !font-extrabold"
+              className="field !text-lg !font-semibold"
               placeholder="Event title"
               value={form.title}
               onChange={e => setForm({...form, title: e.target.value})} />
 
-            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: '#f6f4f0' }}>
-              <span className="text-sm font-extrabold">All day</span>
+            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: 'var(--soft)' }}>
+              <span className="text-sm font-semibold">All day</span>
               <Switch on={form.allDay} onChange={v => setForm({...form, allDay: v})} />
             </div>
 
@@ -1196,8 +1188,8 @@ useEffect(() => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: '#f6f4f0' }}>
-              <span className="text-sm font-extrabold">Include in countdowns</span>
+            <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: 'var(--soft)' }}>
+              <span className="text-sm font-semibold">Include in countdowns</span>
               <Switch on={!!form.show_countdown} onChange={v => setForm({...form, show_countdown: v})} />
             </div>
 

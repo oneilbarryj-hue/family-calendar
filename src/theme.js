@@ -1,20 +1,20 @@
 export const PERSONS = ['chip', 'cristina', 'lucia', 'bennett', 'family']
 
 export const PERSON_COLORS = {
-  chip: '#7C9EE8',
-  cristina: '#E88FAD',
-  lucia: '#E8A87C',
-  bennett: '#7CC4E8',
-  family: '#7CCFB8',
+  chip: '#4F78B0',
+  cristina: '#C4608A',
+  lucia: '#D89B2B',
+  bennett: '#7D6BB8',
+  family: '#2F928F',
 }
 
 // Darker shade of each person's color, for text on top of the pastel fills.
 export const PERSON_INK = {
-  chip: '#2F4C8C',
-  cristina: '#8A2F55',
-  lucia: '#85471A',
-  bennett: '#1D6384',
-  family: '#1D6B57',
+  chip: '#27436B',
+  cristina: '#7E2F52',
+  lucia: '#70490A',
+  bennett: '#463777',
+  family: '#145755',
 }
 
 export const label = (str) => (str ? str.charAt(0).toUpperCase() + str.slice(1) : '')
@@ -32,4 +32,4 @@ export function tint(hex, amount = 0.75) {
   return `rgb(${r}, ${g}, ${b})`
 }
 
-export const personTint = (p, amount = 0.72) => tint(personColor(p), amount)
+export const personTint = (p, amount = 0.74) => tint(personColor(p), amount)

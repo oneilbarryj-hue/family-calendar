@@ -12,11 +12,11 @@ const TZ = process.env.GOOGLE_TIMEZONE || 'America/New_York'
 const API = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}`
 
 const PERSON_COLORS = {
-  chip: '#7C9EE8',
-  cristina: '#E88FAD',
-  lucia: '#E8A87C',
-  bennett: '#7CC4E8',
-  family: '#7CCFB8',
+  chip: '#4F78B0',
+  cristina: '#C4608A',
+  lucia: '#D89B2B',
+  bennett: '#7D6BB8',
+  family: '#2F928F',
 }
 const FREQ_TO_RECURRENCE = { WEEKLY: 'weekly', MONTHLY: 'monthly', YEARLY: 'annually' }
 const RECURRENCE_TO_FREQ = { weekly: 'WEEKLY', monthly: 'MONTHLY', annually: 'YEARLY' }

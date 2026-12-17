@@ -40,8 +40,8 @@ export default function App() {
 
       {/* Side rail: tablets and desktop */}
       <nav className="hidden md:flex flex-col w-24 shrink-0 items-center py-6 gap-2">
-        <div className="mb-4 w-12 h-12 rounded-2xl flex items-center justify-center text-white font-extrabold text-xl"
-          style={{ background: 'linear-gradient(135deg, #7c83ff, #6366f1)', boxShadow: '0 8px 20px rgba(99,102,241,0.35)' }}>
+        <div className="mb-4 w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-xl"
+          style={{ background: 'linear-gradient(135deg, #4A7B64, #3F6B57)', boxShadow: '0 8px 20px rgba(63,107,87,0.35)' }}>
           O
         </div>
         {NAV_ITEMS.map(item => {
@@ -56,7 +56,7 @@ export default function App() {
                 boxShadow: active ? 'var(--shadow-sm)' : 'none',
               }}>
               <item.icon size={22} strokeWidth={active ? 2.5 : 2} />
-              <span className="text-[11px] font-extrabold">{item.label}</span>
+              <span className="text-[11px] font-semibold">{item.label}</span>
             </button>
           )
         })}
@@ -77,7 +77,7 @@ export default function App() {
           bottom: 'calc(env(safe-area-inset-bottom) + 10px)',
           background: 'rgba(255,255,255,0.92)',
           backdropFilter: 'blur(14px)',
-          boxShadow: '0 10px 30px rgba(42,45,62,0.14), 0 1px 2px rgba(42,45,62,0.06)',
+          boxShadow: '0 10px 30px rgba(42,46,41,0.14), 0 1px 2px rgba(42,46,41,0.06)',
         }}>
         {NAV_ITEMS.map(item => {
           const active = activeNav === item.key
@@ -90,7 +90,7 @@ export default function App() {
                 color: active ? 'var(--accent-ink)' : 'var(--muted)',
               }}>
               <item.icon size={21} strokeWidth={active ? 2.5 : 2} />
-              <span className="text-[11px] font-extrabold">{item.label}</span>
+              <span className="text-[11px] font-semibold">{item.label}</span>
             </button>
           )
         })}

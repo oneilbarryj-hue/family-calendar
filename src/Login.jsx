@@ -22,8 +22,8 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4" style={{ background: 'var(--bg)' }}>
       <div className="card p-8 w-full max-w-sm" style={{ boxShadow: 'var(--shadow)' }}>
-        <div className="mx-auto mb-5 w-14 h-14 rounded-2xl flex items-center justify-center text-white font-extrabold text-2xl"
-          style={{ background: 'linear-gradient(135deg, #7c83ff, #6366f1)', boxShadow: '0 8px 20px rgba(99,102,241,0.35)' }}>
+        <div className="mx-auto mb-5 w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold text-2xl"
+          style={{ background: 'linear-gradient(135deg, #4A7B64, #3F6B57)', boxShadow: '0 8px 20px rgba(63,107,87,0.35)' }}>
           O
         </div>
         <h1 className="page-title text-center">ONeil Family</h1>

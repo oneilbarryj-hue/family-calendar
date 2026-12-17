@@ -110,7 +110,7 @@ export default function BuyList({ session }) {
       <div className="max-w-3xl w-full mx-auto px-5 md:px-8 pt-6">
         {/* Header */}
         <h2 className="page-title">Buy List</h2>
-        <p className="text-sm font-bold mt-1 mb-5" style={{ color: 'var(--muted)' }}>
+        <p className="text-sm font-medium mt-1 mb-5" style={{ color: 'var(--muted)' }}>
           {unchecked.length === 0 ? `Nothing needed in ${currentCat?.label}` : `${unchecked.length} to get in ${currentCat?.label}`}
         </p>
 
@@ -149,14 +149,14 @@ export default function BuyList({ session }) {
               ))}
             </div>
           )}
-          {notice && <p role="status" className="text-sm font-bold mt-2 pl-1" style={{ color: 'var(--muted)' }}>{notice}</p>}
+          {notice && <p role="status" className="text-sm font-medium mt-2 pl-1" style={{ color: 'var(--muted)' }}>{notice}</p>}
         </div>
 
         {buyAgain.length > 0 && (
           <div className="mb-5">
             <div className="flex items-center justify-between mb-2 px-1">
               <p className="lbl !mb-0">Buy again</p>
-              <button onClick={() => setForgetting(!forgetting)} className="text-xs font-extrabold"
+              <button onClick={() => setForgetting(!forgetting)} className="text-xs font-semibold"
                 style={{ color: 'var(--accent-ink)' }}>
                 {forgetting ? 'Done' : 'Edit'}
               </button>
@@ -178,7 +178,7 @@ export default function BuyList({ session }) {
         {/* List */}
         <div className="space-y-2.5">
           {activeItems.length === 0 && (
-            <p className="text-center text-sm font-bold pt-8" style={{ color: 'var(--faint)' }}>
+            <p className="text-center text-sm font-medium pt-8" style={{ color: 'var(--faint)' }}>
               Nothing here yet. Add something above.
             </p>
           )}
@@ -186,7 +186,7 @@ export default function BuyList({ session }) {
           {unchecked.map(item => (
             <div key={item.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">
               <input type="checkbox" className="checkbox" checked={false} onChange={() => toggleItem(item)} />
-              <p className="flex-1 text-[15px] font-bold break-words">{item.title}</p>
+              <p className="flex-1 text-[15px] font-medium break-words">{item.title}</p>
               <button onClick={() => deleteItem(item.id)} aria-label="Delete"
                 className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
                 <X size={18} />
@@ -201,7 +201,7 @@ export default function BuyList({ session }) {
                 <div key={item.id} className="flex items-center gap-3 rounded-3xl pl-4 pr-3 py-3.5"
                   style={{ background: 'rgba(255,255,255,0.55)' }}>
                   <input type="checkbox" className="checkbox" checked={true} onChange={() => toggleItem(item)} />
-                  <p className="flex-1 text-[15px] font-bold line-through" style={{ color: 'var(--faint)' }}>{item.title}</p>
+                  <p className="flex-1 text-[15px] font-medium line-through" style={{ color: 'var(--faint)' }}>{item.title}</p>
                   <button onClick={() => deleteItem(item.id)} aria-label="Delete"
                     className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
                     <X size={18} />

@@ -3,7 +3,7 @@ import { supabase } from './supabaseClient'
 import { useMealData, mealKey, TYPES } from './mealData'
 import { Plus, X, ChevronLeft, ChevronRight, ShoppingCart, Star, Pencil } from 'lucide-react'
 
-const MENU_STYLE = { background: '#fff4e2', color: '#85531a' }
+const MENU_STYLE = { background: 'var(--meal)', color: 'var(--meal-ink)' }
 
 const pad2 = (n) => String(n).padStart(2, '0')
 const iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -43,8 +43,8 @@ function Sheet({ title, note, onClose, children }) {
       <div className="modal-sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start gap-3 mb-2">
           <div className="flex-1 min-w-0">
-            <h3 className="text-xl font-extrabold break-words">{title}</h3>
-            {note && <p className="text-sm font-bold" style={{ color: 'var(--muted)' }}>{note}</p>}
+            <h3 className="text-xl font-bold break-words">{title}</h3>
+            {note && <p className="text-sm font-medium" style={{ color: 'var(--muted)' }}>{note}</p>}
           </div>
           <button className="icon-btn shrink-0" onClick={onClose} aria-label="Close"><X size={20} /></button>
         </div>
@@ -66,7 +66,7 @@ function DetailFields({ form, onChange }) {
         value={form.link} onChange={set('link')} />
       {/^https?:\/\//i.test(form.link) && (
         <a href={form.link} target="_blank" rel="noopener noreferrer"
-          className="inline-block mt-2 text-sm font-extrabold" style={{ color: 'var(--accent-ink)' }}>
+          className="inline-block mt-2 text-sm font-semibold" style={{ color: 'var(--accent-ink)' }}>
           Open recipe
         </a>
       )}
@@ -119,7 +119,7 @@ function NightSheet({ date, data, onClose, onSave, onShop, onClear }) {
           <label className="lbl mt-4" htmlFor="meal-night">Night</label>
           <input id="meal-night" className="field" type="date" value={night} onChange={e => setNight(e.target.value)} />
           {night && night !== date && data.plan[night] && (
-            <p className="text-sm font-bold mt-2" style={{ color: 'var(--muted)' }}>
+            <p className="text-sm font-medium mt-2" style={{ color: 'var(--muted)' }}>
               {data.plan[night]} is on that night, so the two will swap.
             </p>
           )}
@@ -200,10 +200,10 @@ function ShopSheet({ rows, onClose, onConfirm }) {
           <input type="checkbox" className="checkbox" disabled={r.have} checked={!r.have && !skipped.has(r.title)}
             onChange={() => toggle(r.title)} />
           <span className="flex-1 min-w-0">
-            <span className="block font-bold break-words">{r.title}</span>
-            <span className="block text-xs font-bold" style={{ color: 'var(--muted)' }}>{r.from.join(', ')}</span>
+            <span className="block font-medium break-words">{r.title}</span>
+            <span className="block text-xs font-medium" style={{ color: 'var(--muted)' }}>{r.from.join(', ')}</span>
           </span>
-          {r.have && <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>Already on the list</span>}
+          {r.have && <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>Already on the list</span>}
         </label>
       ))}
       <button className="btn btn-primary mt-4" onClick={() => onConfirm(picked)}>
@@ -443,7 +443,7 @@ export default function Meals({ session, target }) {
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
             <button className="icon-btn" aria-label="Previous week" onClick={() => setWeekStart(addDays(weekStart, -7))}><ChevronLeft size={20} /></button>
-            <h3 className="font-extrabold">{short(days[0])} – {short(days[6])}</h3>
+            <h3 className="font-semibold">{short(days[0])} – {short(days[6])}</h3>
             <button className="icon-btn" aria-label="Next week" onClick={() => setWeekStart(addDays(weekStart, 7))}><ChevronRight size={20} /></button>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -459,25 +459,25 @@ export default function Meals({ session, target }) {
             const isToday = date === today
             return (
               <Row key={date}
-                style={{ ...(special ? MENU_STYLE : {}), ...(isToday ? { boxShadow: '0 0 0 2px var(--accent)' } : {}) }}
+                style={{ ...(special ? MENU_STYLE : {}), ...(isToday ? { boxShadow: '0 0 0 2px var(--hi)' } : {}) }}
                 onClick={() => special ? setMenuId(special.id) : setSheet({ type: 'night', date })}>
                 <span className="w-12 shrink-0 text-center leading-tight">
-                  <span className="block text-[11px] font-extrabold uppercase" style={muted}>{isToday ? 'Today' : format(date, { weekday: 'short' })}</span>
-                  <span className="block text-xl font-extrabold">{toDate(date).getDate()}</span>
+                  <span className="block text-[11px] font-semibold uppercase" style={muted}>{isToday ? 'Today' : format(date, { weekday: 'short' })}</span>
+                  <span className="block text-xl font-bold">{toDate(date).getDate()}</span>
                 </span>
                 <span className="flex-1 min-w-0">
                   {special ? (
                     <>
-                      <span className="flex items-center gap-1.5 font-extrabold break-words"><Star size={16} className="shrink-0" />{special.name}</span>
-                      <span className="block text-xs font-bold">Special menu · {special.items.length} items</span>
+                      <span className="flex items-center gap-1.5 font-semibold break-words"><Star size={16} className="shrink-0" />{special.name}</span>
+                      <span className="block text-xs font-medium">Special menu · {special.items.length} items</span>
                     </>
                   ) : name ? (
                     <>
-                      <span className="block font-extrabold break-words">{name}</span>
-                      <span className="block text-xs font-bold" style={muted}>{count ? `${count} ingredients` : 'No ingredients saved'}</span>
+                      <span className="block font-semibold break-words">{name}</span>
+                      <span className="block text-xs font-medium" style={muted}>{count ? `${count} ingredients` : 'No ingredients saved'}</span>
                     </>
                   ) : (
-                    <span className="block font-bold" style={muted}>Add dinner</span>
+                    <span className="block font-medium" style={muted}>Add dinner</span>
                   )}
                 </span>
               </Row>
@@ -491,7 +491,7 @@ export default function Meals({ session, target }) {
   const menuList = () => (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <p className="text-sm font-bold" style={muted}>Holidays and parties, food and drinks together.</p>
+        <p className="text-sm font-medium" style={muted}>Holidays and parties, food and drinks together.</p>
         <button className="btn btn-primary" onClick={() => setSheet({ type: 'newMenu' })}><Plus size={18} />New menu</button>
       </div>
       <div className={grid}>
@@ -499,8 +499,8 @@ export default function Meals({ session, target }) {
           <Row key={m.id} style={MENU_STYLE} onClick={() => setMenuId(m.id)}>
             <Star size={20} className="shrink-0" />
             <span className="flex-1 min-w-0">
-              <span className="block font-extrabold break-words">{m.name}</span>
-              <span className="block text-xs font-bold">{long(m.date)}, {m.date.slice(0, 4)} · {m.items.length} items</span>
+              <span className="block font-semibold break-words">{m.name}</span>
+              <span className="block text-xs font-medium">{long(m.date)}, {m.date.slice(0, 4)} · {m.items.length} items</span>
             </span>
           </Row>
         ))}
@@ -515,9 +515,9 @@ export default function Meals({ session, target }) {
           <button className="icon-btn shrink-0" aria-label="Back" onClick={() => setMenuId(null)}><ChevronLeft size={20} /></button>
           <div className="min-w-0">
             <h2 className="page-title break-words">{menu.name}</h2>
-            <button className="flex items-center gap-1.5 text-sm font-bold" style={muted} onClick={() => setSheet({ type: 'editMenu' })}>
+            <button className="flex items-center gap-1.5 text-sm font-medium" style={muted} onClick={() => setSheet({ type: 'editMenu' })}>
               {long(menu.date)}, {menu.date.slice(0, 4)}
-              <span className="inline-flex items-center gap-1 font-extrabold" style={{ color: 'var(--accent-ink)' }}><Pencil size={14} />Edit</span>
+              <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--accent-ink)' }}><Pencil size={14} />Edit</span>
             </button>
           </div>
         </div>
@@ -530,14 +530,14 @@ export default function Meals({ session, target }) {
           const dishes = menu.items.filter(i => i.section === section)
           return (
             <section key={section} className="card p-4">
-              <h3 className="font-extrabold mb-1">{section}</h3>
-              {!dishes.length && <p className="text-sm font-bold" style={muted}>Nothing here yet.</p>}
+              <h3 className="font-semibold mb-1">{section}</h3>
+              {!dishes.length && <p className="text-sm font-medium" style={muted}>Nothing here yet.</p>}
               {dishes.map(dish => (
                 <button key={dish.id} className="w-full text-left flex items-center gap-2 py-3"
                   style={{ borderTop: '1px solid var(--line)' }} onClick={() => setSheet({ type: 'dish', id: dish.id })}>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-bold break-words">{dish.name}</span>
-                    <span className="block text-xs font-bold" style={muted}>
+                    <span className="block font-medium break-words">{dish.name}</span>
+                    <span className="block text-xs font-medium" style={muted}>
                       {dish.ingredients.length ? `${dish.ingredients.length} ingredients` : 'Bought as is'}
                     </span>
                   </span>
@@ -549,13 +549,13 @@ export default function Meals({ session, target }) {
           )
         })}
       </div>
-      <button className="mt-6 text-sm font-bold underline" style={muted} onClick={deleteOpenMenu}>Delete this menu</button>
+      <button className="mt-6 text-sm font-medium underline" style={muted} onClick={deleteOpenMenu}>Delete this menu</button>
     </>
   )
 
   const library = () => (
     <>
-      <p className="text-sm font-bold mb-3" style={muted}>Everything you type on a night or a menu is saved here, sorted by type.</p>
+      <p className="text-sm font-medium mb-3" style={muted}>Everything you type on a night or a menu is saved here, sorted by type.</p>
       <div className="flex flex-wrap gap-2">
         {['All', ...TYPES].map(t => (
           <button key={t} className="chip" aria-pressed={filter === t} onClick={() => setFilter(t)}
@@ -569,16 +569,16 @@ export default function Meals({ session, target }) {
         return (
           <div key={type}>
             <div className="flex items-center justify-between mt-6 mb-3">
-              <h3 className="font-extrabold">{type} <span className="text-sm" style={muted}>{list.length}</span></h3>
+              <h3 className="font-semibold">{type} <span className="text-sm" style={muted}>{list.length}</span></h3>
               <button className="btn btn-soft !py-2" onClick={() => setSheet({ type: 'newMeal', kind: type })}><Plus size={16} />Add</button>
             </div>
-            {!list.length && <p className="text-sm font-bold" style={muted}>Nothing saved yet.</p>}
+            {!list.length && <p className="text-sm font-medium" style={muted}>Nothing saved yet.</p>}
             <div className={grid}>
               {list.map(m => (
                 <Row key={m.id} onClick={() => setSheet({ type: 'meal', id: m.id })}>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-extrabold break-words">{m.name}</span>
-                    <span className="block text-xs font-bold break-words" style={muted}>
+                    <span className="block font-semibold break-words">{m.name}</span>
+                    <span className="block text-xs font-medium break-words" style={muted}>
                       {m.ingredients.length ? m.ingredients.join(', ') : 'No ingredients saved'}
                     </span>
                   </span>
@@ -636,11 +636,11 @@ export default function Meals({ session, target }) {
           </>
         )}
         {!data.ready ? (
-          <p className="text-sm font-bold" style={muted}>Loading…</p>
+          <p className="text-sm font-medium" style={muted}>Loading…</p>
         ) : data.error ? (
           <div className="card p-5">
-            <h3 className="font-extrabold mb-1">Meals isn&apos;t ready yet</h3>
-            <p className="text-sm font-bold" style={muted}>
+            <h3 className="font-semibold mb-1">Meals isn&apos;t ready yet</h3>
+            <p className="text-sm font-medium" style={muted}>
               The database setup for this tab needs to be run in Supabase. ({data.error.message})
             </p>
           </div>
@@ -650,11 +650,11 @@ export default function Meals({ session, target }) {
       {renderSheet()}
 
       {toast && (
-        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-28 md:bottom-8 z-[70] flex items-center gap-4 rounded-full px-5 py-3 text-sm font-bold text-white w-max max-w-[92vw]"
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-28 md:bottom-8 z-[70] flex items-center gap-4 rounded-full px-5 py-3 text-sm font-medium text-white w-max max-w-[92vw]"
           style={{ background: 'var(--ink)' }}>
           <span>{toast.text}</span>
           {toast.undo && (
-            <button className="font-extrabold" style={{ color: '#c7c9ff' }} onClick={() => { setToast(null); toast.undo() }}>Undo</button>
+            <button className="font-semibold" style={{ color: '#B9D9C6' }} onClick={() => { setToast(null); toast.undo() }}>Undo</button>
           )}
         </div>
       )}

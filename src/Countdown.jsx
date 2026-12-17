@@ -98,7 +98,7 @@ export default function Countdown({ session, calendarEvents }) {
         <div className="flex items-start justify-between mb-5">
           <div>
             <h2 className="page-title">Countdowns</h2>
-            <p className="text-sm font-bold mt-1" style={{ color: 'var(--muted)' }}>
+            <p className="text-sm font-medium mt-1" style={{ color: 'var(--muted)' }}>
               {allCountdowns.length === 0 ? 'Nothing coming up' : `${allCountdowns.length} to look forward to`}
             </p>
           </div>
@@ -109,7 +109,7 @@ export default function Countdown({ session, calendarEvents }) {
 
         {/* Countdown cards */}
         {allCountdowns.length === 0 && (
-          <p className="text-center text-sm font-bold pt-10" style={{ color: 'var(--faint)' }}>No upcoming countdowns</p>
+          <p className="text-center text-sm font-medium pt-10" style={{ color: 'var(--faint)' }}>No upcoming countdowns</p>
         )}
         <div className="grid gap-3 md:grid-cols-2">
           {allCountdowns.map(c => {
@@ -124,10 +124,10 @@ export default function Countdown({ session, calendarEvents }) {
                     <PartyPopper size={30} style={{ color: personInk(c.person) }} />
                   ) : (
                     <>
-                      <span className="text-[30px] font-black leading-none" style={{ color: personInk(c.person) }}>
+                      <span className="text-[30px] font-semibold leading-none" style={{ color: personInk(c.person) }}>
                         {days}
                       </span>
-                      <span className="text-[11px] font-extrabold uppercase tracking-wide mt-0.5" style={{ color: personInk(c.person) }}>
+                      <span className="text-[11px] font-semibold uppercase tracking-wide mt-0.5" style={{ color: personInk(c.person) }}>
                         {days === 1 ? 'day' : 'days'}
                       </span>
                     </>
@@ -136,19 +136,19 @@ export default function Countdown({ session, calendarEvents }) {
 
                 {/* Info */}
                 <div className="flex-1 min-w-0">
-                  <p className="font-extrabold text-[17px] leading-snug break-words">{c.title}</p>
+                  <p className="font-semibold text-[17px] leading-snug break-words">{c.title}</p>
                   <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold" style={{ color: personInk(c.person) }}>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: personInk(c.person) }}>
                       <span className="w-2.5 h-2.5 rounded-full" style={{ background: color }} />
                       {label(c.person)}
                     </span>
-                    <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                    <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
                       {new Date(c.target_date).toLocaleDateString('en-US', {
                         month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
                       })}
                     </span>
                     {c.fromCalendar && (
-                      <span className="text-xs font-bold" style={{ color: 'var(--faint)' }}>from calendar</span>
+                      <span className="text-xs font-medium" style={{ color: 'var(--faint)' }}>from calendar</span>
                     )}
                   </div>
                 </div>
@@ -170,8 +170,8 @@ export default function Countdown({ session, calendarEvents }) {
         <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
           <div className="modal-sheet space-y-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold">New countdown</h2>
-              <button onClick={() => setModalOpen(false)} aria-label="Close" className="icon-btn !shadow-none" style={{ background: '#f3f0eb' }}>
+              <h2 className="text-xl font-bold">New countdown</h2>
+              <button onClick={() => setModalOpen(false)} aria-label="Close" className="icon-btn !shadow-none" style={{ background: 'var(--soft)' }}>
                 <X size={20} />
               </button>
             </div>

@@ -12,8 +12,8 @@ export default defineConfig({
       manifest: {
         name: 'Family Calendar',
         short_name: 'Calendar',
-        theme_color: '#6366f1',
-        background_color: '#f9fafb',
+        theme_color: '#3F6B57',
+        background_color: '#F5F5EE',
         display: 'standalone',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
