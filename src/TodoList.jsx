@@ -2,6 +2,15 @@ import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { Plus, X, Trash2, RotateCcw } from 'lucide-react'
 import { PERSONS, label, personColor, personInk, personTint } from './theme'
+import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable'
+import SortableRow from './SortableRow'
+
+// Open to-dos in your own order; finished ones with the most recent first.
+const byPriority = (a, b) =>
+  (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || a.created_at.localeCompare(b.created_at)
+const byCompleted = (a, b) =>
+  (b.completed_at || b.created_at).localeCompare(a.completed_at || a.created_at)
 
 export default function TodoList({ session }) {
   const [todos, setTodos] = useState([])
@@ -79,6 +88,62 @@ export default function TodoList({ session }) {
   })
 
   const openCount = todos.filter(t => !t.completed).length
+  const open = filtered.filter(t => !t.completed).sort(byPriority)
+  const done = filtered.filter(t => t.completed).sort(byCompleted)
+  // Dragging needs the columns added by supabase/todo-order.sql
+  const canSort = todos.length > 0 && 'sort_order' in todos[0]
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  const reorder = async ({ active, over }) => {
+    if (!over || active.id === over.id) return
+    // Move within the whole open list, so a person filter doesn't scramble the others
+    const all = todos.filter(t => !t.completed).sort(byPriority)
+    const slots = all.map(t => t.sort_order)
+    const moved = arrayMove(all, all.findIndex(t => t.id === active.id), all.findIndex(t => t.id === over.id))
+    const changed = new Map(moved.map((t, i) => [t.id, slots[i]]).filter(([, order], i) => moved[i].sort_order !== order))
+    setTodos(todos.map(t => changed.has(t.id) ? { ...t, sort_order: changed.get(t.id) } : t))
+    await Promise.all([...changed].map(([id, sort_order]) => supabase.from('todos').update({ sort_order }).eq('id', id)))
+    fetchTodos()
+  }
+
+  const rowContents = (todo) => (
+    <>
+        <input type="checkbox" className="checkbox"
+          checked={todo.completed} onChange={() => toggleTodo(todo)} />
+        <button type="button" className="flex-1 min-w-0 text-left" aria-label={`Edit ${todo.title}`}
+          onClick={() => setEditing({ ...todo, due_date: todo.due_date ? todo.due_date.slice(0, 10) : '' })}>
+          <p className="text-[15px] font-bold break-words"
+            style={{ color: todo.completed ? 'var(--faint)' : 'var(--ink)', textDecoration: todo.completed ? 'line-through' : 'none' }}>
+            {todo.title}
+          </p>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full"
+              style={{ background: personTint(todo.person), color: personInk(todo.person) }}>
+              {label(todo.person)}
+            </span>
+            {todo.due_date && (
+              <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                Due {new Date(todo.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
+              </span>
+            )}
+          </div>
+        </button>
+        {todo.completed && (
+          <button onClick={() => toggleTodo(todo)} aria-label="Move back to the list" title="Move back to the list"
+            className="p-2 rounded-full" style={{ color: 'var(--accent-ink)' }}>
+            <RotateCcw size={18} />
+          </button>
+        )}
+        <button onClick={() => deleteTodo(todo.id)} aria-label="Delete"
+          className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
+          <X size={18} />
+        </button>
+    </>
+  )
 
   return (
     <div className="flex-1 overflow-y-auto pb-36 md:pb-10">
@@ -136,39 +201,18 @@ export default function TodoList({ session }) {
           {filtered.length === 0 && (
             <p className="text-center text-sm font-bold pt-10" style={{ color: 'var(--faint)' }}>Nothing here</p>
           )}
-          {filtered.map(todo => (
-            <div key={todo.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">
-              <input type="checkbox" className="checkbox"
-                checked={todo.completed} onChange={() => toggleTodo(todo)} />
-              <button type="button" className="flex-1 min-w-0 text-left" aria-label={`Edit ${todo.title}`}
-                onClick={() => setEditing({ ...todo, due_date: todo.due_date ? todo.due_date.slice(0, 10) : '' })}>
-                <p className="text-[15px] font-bold break-words"
-                  style={{ color: todo.completed ? 'var(--faint)' : 'var(--ink)', textDecoration: todo.completed ? 'line-through' : 'none' }}>
-                  {todo.title}
-                </p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full"
-                    style={{ background: personTint(todo.person), color: personInk(todo.person) }}>
-                    {label(todo.person)}
-                  </span>
-                  {todo.due_date && (
-                    <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
-                      Due {new Date(todo.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-                    </span>
-                  )}
-                </div>
-              </button>
-              {todo.completed && (
-                <button onClick={() => toggleTodo(todo)} aria-label="Move back to the list" title="Move back to the list"
-                  className="p-2 rounded-full" style={{ color: 'var(--accent-ink)' }}>
-                  <RotateCcw size={18} />
-                </button>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
+            <SortableContext items={open.map(t => t.id)} strategy={verticalListSortingStrategy}>
+              {open.map(todo => canSort
+                ? <SortableRow key={todo.id} id={todo.id} label={todo.title}>{rowContents(todo)}</SortableRow>
+                : <div key={todo.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">{rowContents(todo)}</div>
               )}
-              <button onClick={() => deleteTodo(todo.id)} aria-label="Delete"
-                className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>
-                <X size={18} />
-              </button>
-            </div>
+            </SortableContext>
+          </DndContext>
+
+          {done.length > 0 && <p className="lbl !mb-0 pt-4 pl-1">Completed</p>}
+          {done.map(todo => (
+            <div key={todo.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">{rowContents(todo)}</div>
           ))}
         </div>
 
