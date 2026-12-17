@@ -7,6 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Adds the notification handlers to the generated service worker
+      workbox: { importScripts: ['push-sw.js'] },
       manifest: {
         name: 'Family Calendar',
         short_name: 'Calendar',
