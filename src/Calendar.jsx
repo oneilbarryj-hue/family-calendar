@@ -186,7 +186,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-5 md:px-8 pb-36 md:pb-10">
+    <div className="flex-1 overflow-y-auto px-5 md:px-8 pt-1 pb-36 md:pb-10">
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 items-start max-w-[1600px] mx-auto">
         {sections.map(({ date, index, dayEvents, dinner, menu, holidays }) => {
           const isToday = index === 0
