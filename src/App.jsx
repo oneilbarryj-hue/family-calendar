@@ -41,7 +41,7 @@ export default function App() {
       {/* Side rail: tablets and desktop */}
       <nav className="hidden md:flex flex-col w-24 shrink-0 items-center py-6 gap-2">
         <div className="mb-4 w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-xl"
-          style={{ background: 'linear-gradient(135deg, #4A7B64, #3F6B57)', boxShadow: '0 8px 20px rgba(63,107,87,0.35)' }}>
+          style={{ background: 'linear-gradient(135deg, var(--grad), var(--accent))', boxShadow: '0 8px 20px var(--glow)' }}>
           O
         </div>
         {NAV_ITEMS.map(item => {

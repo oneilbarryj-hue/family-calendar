@@ -974,8 +974,8 @@ useEffect(() => {
         className="fixed right-5 md:right-8 md:bottom-8 w-16 h-16 text-white rounded-full flex items-center justify-center z-40 transition active:scale-95"
         style={{
           bottom: isMobile ? 'calc(env(safe-area-inset-bottom) + 96px)' : undefined,
-          background: 'linear-gradient(135deg, #4A7B64, #3F6B57)',
-          boxShadow: '0 12px 28px rgba(63,107,87,0.4)',
+          background: 'linear-gradient(135deg, var(--grad), var(--accent))',
+          boxShadow: '0 12px 28px var(--glow)',
         }}>
         <Plus size={30} strokeWidth={2.8} />
       </button>
