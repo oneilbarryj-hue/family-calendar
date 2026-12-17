@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabaseClient'
 import { useMealData, mealKey, TYPES } from './mealData'
-import { Plus, X, ChevronLeft, ChevronRight, ShoppingCart, Star } from 'lucide-react'
+import { Plus, X, ChevronLeft, ChevronRight, ShoppingCart, Star, Pencil } from 'lucide-react'
 
 const MENU_STYLE = { background: '#fff4e2', color: '#85531a' }
 
@@ -80,6 +80,7 @@ function NightSheet({ date, data, onClose, onSave, onShop, onClear }) {
   const current = data.plan[date] || ''
   const find = (name) => data.meals.find(m => mealKey(m.name) === mealKey(name))
   const [name, setName] = useState(current)
+  const [night, setNight] = useState(date)
   const [form, setForm] = useState(() => toForm(find(current)))
   const [loaded, setLoaded] = useState(() => !!find(current)) // fields came from a saved meal
 
@@ -102,7 +103,7 @@ function NightSheet({ date, data, onClose, onSave, onShop, onClear }) {
       <label className="lbl mt-3" htmlFor="meal-name">What&apos;s for dinner?</label>
       <input id="meal-name" className="field" placeholder="Tacos" autoComplete="off" value={name}
         onChange={e => changeName(e.target.value)}
-        onKeyDown={e => e.key === 'Enter' && onSave(name, form)} />
+        onKeyDown={e => e.key === 'Enter' && onSave(name, form, night)} />
       <div className="flex flex-wrap gap-2 mt-2">
         {suggestions.map(m => (
           <button key={m.id} className="chip !shadow-none"
@@ -113,8 +114,19 @@ function NightSheet({ date, data, onClose, onSave, onShop, onClear }) {
         ))}
       </div>
       <DetailFields form={form} onChange={setForm} />
+      {current && (
+        <>
+          <label className="lbl mt-4" htmlFor="meal-night">Night</label>
+          <input id="meal-night" className="field" type="date" value={night} onChange={e => setNight(e.target.value)} />
+          {night && night !== date && data.plan[night] && (
+            <p className="text-sm font-bold mt-2" style={{ color: 'var(--muted)' }}>
+              {data.plan[night]} is on that night, so the two will swap.
+            </p>
+          )}
+        </>
+      )}
       <div className="flex flex-wrap gap-2 mt-5">
-        <button className="btn btn-primary" onClick={() => onSave(name, form)}>Save</button>
+        <button className="btn btn-primary" onClick={() => onSave(name, form, night)}>Save</button>
         <button className="btn btn-soft" onClick={() => onShop(name, form)}><ShoppingCart size={18} />Add to Buy List</button>
         {current && <button className="btn btn-danger" onClick={onClear}>Clear</button>}
       </div>
@@ -158,16 +170,16 @@ function NewMealSheet({ type, onClose, onCreate }) {
   )
 }
 
-function NewMenuSheet({ today, onClose, onCreate }) {
-  const [name, setName] = useState('')
-  const [date, setDate] = useState(today)
+function MenuSheet({ menu, today, onClose, onSave }) {
+  const [name, setName] = useState(menu?.name || '')
+  const [date, setDate] = useState(menu?.date || today)
   return (
-    <Sheet title="New menu" onClose={onClose}>
+    <Sheet title={menu ? 'Edit menu' : 'New menu'} onClose={onClose}>
       <label className="lbl mt-3" htmlFor="menu-name">Occasion</label>
       <input id="menu-name" className="field" placeholder="New Year's Eve" value={name} onChange={e => setName(e.target.value)} />
       <label className="lbl mt-4" htmlFor="menu-date">Date</label>
       <input id="menu-date" className="field" type="date" value={date} onChange={e => setDate(e.target.value)} />
-      <button className="btn btn-primary mt-5" onClick={() => onCreate(name, date)}>Create menu</button>
+      <button className="btn btn-primary mt-5" onClick={() => onSave(name, date)}>{menu ? 'Save' : 'Create menu'}</button>
     </Sheet>
   )
 }
@@ -273,9 +285,21 @@ export default function Meals({ session, target }) {
   }
   const clearDinner = (date) => run(supabase.from('meal_plan').delete().eq('date', date))
 
-  const saveNight = (date, name, form) => {
+  const saveNight = (date, name, form, night) => {
     close()
-    act(() => name.trim() ? storeDinner(date, name, form) : clearDinner(date))
+    act(async () => {
+      if (!name.trim()) return clearDinner(date)
+      const to = night || date
+      const other = data.plan[to]
+      await storeDinner(to, name, form)
+      if (to === date) return
+      // Moving: a dinner already on the new night trades places
+      if (other) await run(supabase.from('meal_plan').upsert({ date, name: other }, { onConflict: 'date' }))
+      else await clearDinner(date)
+      setWeekStart(weekOf(to))
+      const special = menuOn(to)
+      notify(special ? `Moved. The ${special.name} menu covers that night.` : `Moved to ${long(to)}`)
+    })
   }
   const shopNight = (date, name, form) => {
     if (!name.trim()) return notify('Type a dinner first.')
@@ -357,6 +381,14 @@ export default function Meals({ session, target }) {
       const [made] = await run(supabase.from('menus').insert({ name: name.trim(), date }).select())
       setMenuId(made.id)
     })
+  }
+
+  const updateMenu = (name, date) => {
+    if (!name.trim() || !date) return notify('Give the menu a name and a date.')
+    const taken = menuOn(date)
+    if (taken && taken.id !== menu.id) return notify(`${taken.name} is already on that date.`)
+    close()
+    act(() => run(supabase.from('menus').update({ name: name.trim(), date }).eq('id', menu.id)))
   }
 
   const deleteMenu = (m) => {
@@ -483,7 +515,10 @@ export default function Meals({ session, target }) {
           <button className="icon-btn shrink-0" aria-label="Back" onClick={() => setMenuId(null)}><ChevronLeft size={20} /></button>
           <div className="min-w-0">
             <h2 className="page-title break-words">{menu.name}</h2>
-            <p className="text-sm font-bold" style={muted}>{long(menu.date)}, {menu.date.slice(0, 4)}</p>
+            <button className="flex items-center gap-1.5 text-sm font-bold" style={muted} onClick={() => setSheet({ type: 'editMenu' })}>
+              {long(menu.date)}, {menu.date.slice(0, 4)}
+              <span className="inline-flex items-center gap-1 font-extrabold" style={{ color: 'var(--accent-ink)' }}><Pencil size={14} />Edit</span>
+            </button>
           </div>
         </div>
         <button className="btn btn-primary" onClick={shopMenu}>
@@ -560,7 +595,7 @@ export default function Meals({ session, target }) {
     if (!sheet || !data.ready || data.error) return null
     if (sheet.type === 'night') {
       return <NightSheet key={sheet.date} date={sheet.date} data={data} onClose={close}
-        onSave={(name, form) => saveNight(sheet.date, name, form)}
+        onSave={(name, form, night) => saveNight(sheet.date, name, form, night)}
         onShop={(name, form) => shopNight(sheet.date, name, form)}
         onClear={() => { close(); act(() => clearDinner(sheet.date)) }} />
     }
@@ -579,7 +614,8 @@ export default function Meals({ session, target }) {
     if (sheet.type === 'newMeal') {
       return <NewMealSheet type={sheet.kind} onClose={close} onCreate={(name, form) => createMeal(name, form, sheet.kind)} />
     }
-    if (sheet.type === 'newMenu') return <NewMenuSheet today={today} onClose={close} onCreate={createMenu} />
+    if (sheet.type === 'newMenu') return <MenuSheet today={today} onClose={close} onSave={createMenu} />
+    if (sheet.type === 'editMenu') return menu && <MenuSheet menu={menu} today={today} onClose={close} onSave={updateMenu} />
     return <ShopSheet rows={sheet.rows} onClose={close} onConfirm={confirmShop} />
   }
 
