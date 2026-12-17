@@ -299,6 +299,12 @@ const [filterCategory, setFilterCategory] = useState(null)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [view, setView] = useState('agenda')
   const [showLegend, setShowLegend] = useState(false)
+  const calendarRef = useRef(null)
+  const gridRef = useRef(null)
+  const swipeFrom = useRef(null)
+  const [range, setRange] = useState('') // first date on screen in Week or Month
+  const [daySheet, setDaySheet] = useState(null) // the day tapped in Month on a phone
+  const [meals] = useMealData()
   const [showHolidays, setShowHolidays] = useState(() => localStorage.getItem('showHolidays') !== 'off')
   const toggleHolidays = () => {
     localStorage.setItem('showHolidays', showHolidays ? 'off' : 'on')
@@ -565,27 +571,88 @@ useEffect(() => {
   })()
   const todayWeather = weather[todayKey]
   const filtersActive = !!(filterPerson || filterCategory)
+  // On a phone, Week and Month get a smaller header so the grid has room
+  const compact = isMobile && view !== 'agenda'
+  const phoneWeek = compact && view === 'timeGridWeek'
+  const phoneMonth = compact && view === 'dayGridMonth'
+
+  // Dinners sit in the all-day row of the 3-day view
+  const dinnerEvents = !phoneWeek || !meals.ready || meals.error ? [] : [
+    ...Object.entries(meals.plan)
+      .filter(([date]) => !meals.menus.some(m => m.date === date))
+      .map(([date, name]) => ({ id: `dinner-${date}`, title: name, start: date, allDay: true,
+        backgroundColor: 'transparent', borderColor: 'transparent', extendedProps: { meal: { date } } })),
+    ...meals.menus.map(m => ({ id: `menu-${m.id}`, title: `${m.name} menu`, start: m.date, allDay: true,
+      backgroundColor: 'transparent', borderColor: 'transparent', extendedProps: { meal: { menuId: m.id } } })),
+  ]
+
+  // Open the 3-day view at its first event instead of at dawn
+  useEffect(() => {
+    if (!phoneWeek) return
+    const timer = setTimeout(() => {
+      const root = gridRef.current
+      const body = root?.querySelector('.fc-timegrid-body')
+      const scroller = body?.closest('.fc-scroller')
+      if (!scroller) return
+      const top = body.getBoundingClientRect().top
+      const tops = [...root.querySelectorAll('.fc-timegrid-event-harness')].map(el => el.getBoundingClientRect().top - top)
+      const eightAm = body.offsetHeight / 9
+      scroller.scrollTop = Math.max(0, (tops.length ? Math.min(...tops) : eightAm) - 8)
+    }, 80)
+    return () => clearTimeout(timer)
+  }, [phoneWeek, range, events.length])
+
+  const openDay = (date) => {
+    const from = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+    const to = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+    const list = calendarRef.current.getApi().getEvents()
+      .filter(e => e.start < to && (e.end > from || e.start >= from))
+      .sort((a, b) => (b.extendedProps.holiday ? 1 : 0) - (a.extendedProps.holiday ? 1 : 0)
+        || (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0) || a.start - b.start)
+    setDaySheet({ date: from, list })
+  }
+
+  const swipeStart = (e) => { swipeFrom.current = [e.touches[0].clientX, e.touches[0].clientY] }
+  const swipeEnd = (e) => {
+    if (!swipeFrom.current) return
+    const dx = e.changedTouches[0].clientX - swipeFrom.current[0]
+    const dy = e.changedTouches[0].clientY - swipeFrom.current[1]
+    swipeFrom.current = null
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    const api = calendarRef.current?.getApi()
+    if (dx < 0) api?.next()
+    else api?.prev()
+  }
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
 
       {/* Header */}
-      <div className="px-5 md:px-8 pt-5 md:pt-7 pb-3 shrink-0">
+      <div className={`px-5 md:px-8 shrink-0 ${compact ? 'pt-3 pb-2' : 'pt-5 md:pt-7 pb-3'}`}>
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-extrabold uppercase tracking-widest" style={{ color: 'var(--accent-ink)' }}>
-              ONeil Family
-            </p>
-            <h1 className="page-title mt-0.5">
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+          {compact ? (
+            <h1 className="text-xl font-extrabold self-center min-w-0">
+              {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+              {todayWeather && (
+                <span className="ml-2 text-sm" style={{ color: 'var(--muted)' }}>{todayWeather.high}° / {todayWeather.low}°</span>
+              )}
             </h1>
-            {todayWeather && (
-              <p className="text-sm font-bold mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
-                <WeatherIcon code={todayWeather.code} size={18} />
-                <span>{todayWeather.high}° / {todayWeather.low}°</span>
+          ) : (
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold uppercase tracking-widest" style={{ color: 'var(--accent-ink)' }}>
+                ONeil Family
               </p>
-            )}
-          </div>
+              <h1 className="page-title mt-0.5">
+                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              </h1>
+              {todayWeather && (
+                <p className="text-sm font-bold mt-1 flex items-center gap-2" style={{ color: 'var(--muted)' }}>
+                  <WeatherIcon code={todayWeather.code} size={18} />
+                  <span>{todayWeather.high}° / {todayWeather.low}°</span>
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={toggleAlerts} aria-label={pushState === 'on' ? 'Alerts on' : 'Alerts off'}
               title={pushState === 'on' ? 'Alerts on' : 'Alerts off'}
@@ -603,7 +670,7 @@ useEffect(() => {
         </div>
 
         {/* People */}
-        <div className="flex gap-2 overflow-x-auto pt-4 pb-1 -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap">
+        <div className={`${compact && !showLegend && !filtersActive ? 'hidden' : 'flex'} gap-2 overflow-x-auto ${compact ? 'pt-2' : 'pt-4'} pb-1 -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap`}>
           <button onClick={() => setFilterPerson(null)} className="chip"
             style={!filterPerson ? { background: 'var(--ink)', color: '#fff' } : { opacity: 0.7 }}>
             Everyone
@@ -656,7 +723,7 @@ useEffect(() => {
         )}
 
         {/* View switcher */}
-        <div className="seg mt-4 md:max-w-sm">
+        <div className={`seg md:max-w-sm ${compact ? 'mt-2' : 'mt-4'}`}>
           {[
             { key: 'agenda', label: 'List' },
             { key: 'timeGridWeek', label: 'Week' },
@@ -684,7 +751,8 @@ useEffect(() => {
 
       {/* FullCalendar Views */}
       {view !== 'agenda' && (
-        <div className="flex-1 min-h-0 card mx-5 md:mx-8 mb-28 md:mb-6 p-2 md:p-4 overflow-hidden">
+        <div ref={gridRef} onTouchStart={compact ? swipeStart : undefined} onTouchEnd={compact ? swipeEnd : undefined}
+          className={`flex-1 min-h-0 card md:mx-8 md:mb-6 md:p-4 overflow-hidden ${compact ? 'mx-2 mb-[88px] p-1' : 'mx-5 mb-28 p-2'}`}>
           <style>{`
             .fc { font-family: 'Nunito', sans-serif; --fc-border-color: #f0ece6; --fc-today-bg-color: #f6f5ff; --fc-page-bg-color: transparent; }
             .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -718,8 +786,24 @@ useEffect(() => {
             .fc .fc-daygrid-more-link { font-size: 0.72rem; font-weight: 800; color: #6366f1; padding-left: 6px; }
             .fc .fc-timegrid-axis-cushion { font-size: 0.68rem; font-weight: 700; color: #b9bccb; }
             .fc .fc-list-event-dot { display: none; }
+            @media (max-width: 767px) {
+              .fc .fc-toolbar { margin: 4px 4px 6px; }
+              .fc .fc-timegrid-slot { height: 24px; }
+              .fc .fc-toolbar-title { font-size: 1.05rem; }
+              .fc .fc-daygrid-day-top { justify-content: center; }
+              .fc .fc-daygrid-day-number { padding: 2px; font-size: 0.72rem; }
+              .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { min-width: 20px; height: 20px; margin: 1px; }
+              .fc .fc-daygrid-event { margin: 0 1px; }
+              .fc .fc-daygrid-more-link { font-size: 0.62rem; padding-left: 2px; }
+              .fc .fc-timegrid-axis-cushion, .fc .fc-timegrid-slot-label { font-size: 0.6rem; }
+            }
           `}</style>
           <FullCalendar
+            ref={calendarRef}
+            datesSet={(info) => setRange(info.startStr)}
+            fixedWeekCount={false}
+            eventDisplay={phoneMonth ? 'block' : 'auto'}
+            moreLinkClick={phoneMonth ? (info) => { openDay(info.date); return true } : 'popover'}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, rrulePlugin]}
             initialView={view === 'timeGridWeek' && isMobile ? 'timeGrid' : view}
             key={view}
@@ -728,17 +812,23 @@ useEffect(() => {
               center: 'title',
               right: 'today',
             }}
-            events={showHolidays ? [...filteredEvents, ...HOLIDAY_EVENTS] : filteredEvents}
+            events={[...filteredEvents, ...(showHolidays ? HOLIDAY_EVENTS : []), ...dinnerEvents]}
             selectable={true}
             selectMirror={true}
-            dateClick={(info) => openNew({ startStr: info.dateStr, allDay: info.allDay })}
-            eventClick={(info) => { if (!info.event.extendedProps.holiday) openEdit(info) }}
+            dateClick={(info) => phoneMonth ? openDay(info.date) : openNew({ startStr: info.dateStr, allDay: info.allDay })}
+            eventClick={(info) => {
+              const { holiday, meal } = info.event.extendedProps
+              if (phoneMonth) openDay(info.event.start)
+              else if (meal) onOpenMeal(meal)
+              else if (!holiday) openEdit(info)
+            }}
             height="100%"
             slotMinTime="06:00:00"
-            slotMaxTime="21:00:00"
-            expandRows={true}
+            slotMaxTime={phoneWeek ? '24:00:00' : '21:00:00'}
+            expandRows={!phoneWeek}
             nowIndicator={true}
-            dayMaxEvents={3}
+            dayMaxEvents={phoneMonth ? true : 3}
+            eventMinHeight={phoneWeek ? 34 : 15}
             snapDuration="00:15:00"
             views={{
   timeGrid: {
@@ -766,7 +856,12 @@ useEffect(() => {
                   <div style={{ fontSize: '1.05rem', fontWeight: '800', color: args.isToday ? '#4f46e5' : '#2a2d3e' }}>
                     {dayNum}
                   </div>
-                  {w && view === 'timeGridWeek' && (
+                  {w && view === 'timeGridWeek' && isMobile && (
+                    <div style={{ fontSize: '0.65rem', fontWeight: 700 }}>
+                      <span style={{ color: '#e5736f' }}>{w.high}°</span> <span style={{ color: '#6aa5e8' }}>{w.low}°</span>
+                    </div>
+                  )}
+                  {w && view === 'timeGridWeek' && !isMobile && (
                     <div style={{ fontSize: '0.68rem', color: '#8b90a3', lineHeight: '1.4', fontWeight: '700' }}>
                       <div style={{ display: 'flex', justifyContent: 'center' }}><WeatherIcon code={w.code} size={15} /></div>
                       <div style={{ color: '#e5736f' }}>{w.high}°</div>
@@ -779,12 +874,21 @@ useEffect(() => {
             eventContent={(arg) => {
               const person = arg.event.extendedProps?.person
               const isGrid = arg.view.type.startsWith('timeGrid')
+              const tiny = phoneMonth ? { borderRadius: '4px', padding: '0 2px', fontSize: '0.6rem', textOverflow: 'clip' } : {}
+              if (arg.event.extendedProps?.meal) {
+                return (
+                  <div style={{ background: '#f6f4f0', color: '#5c6075', borderRadius: '8px', padding: '1px 5px', width: '100%',
+                    fontSize: '0.68rem', fontWeight: 800, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                    {arg.event.title}
+                  </div>
+                )
+              }
               if (arg.event.extendedProps?.holiday) {
                 return (
                   <div title={arg.event.title} style={{
                     ...HOLIDAY_STYLE, borderRadius: isGrid ? '12px' : '9999px', padding: '2px 9px', width: '100%',
                     fontSize: '0.73rem', fontWeight: 800, lineHeight: '1.3', overflow: 'hidden',
-                    whiteSpace: isGrid ? 'normal' : 'nowrap', textOverflow: 'ellipsis', cursor: 'default',
+                    whiteSpace: isGrid ? 'normal' : 'nowrap', textOverflow: 'ellipsis', cursor: 'default', ...tiny,
                   }}>
                     {arg.event.title}
                   </div>
@@ -806,15 +910,63 @@ useEffect(() => {
                   height: isGrid ? '100%' : 'auto',
                   lineHeight: '1.3',
                   borderLeft: isGrid ? `4px solid ${personColor(person)}` : 'none',
+                  ...tiny,
                 }}>
-                  {isGrid && arg.timeText && (
+                  {isGrid && arg.timeText && !phoneWeek && (
                     <div style={{ fontSize: '0.65rem', opacity: 0.8, fontWeight: 700 }}>{arg.timeText}</div>
                   )}
                   {arg.event.extendedProps?.rawTitle || arg.event.title}
+                  {phoneWeek && isGrid && !arg.event.allDay && (
+                    <div style={{ fontSize: '0.62rem', opacity: 0.8, fontWeight: 700 }}>{formatTime(arg.event.start)}</div>
+                  )}
                 </div>
               )
             }}
           />
+        </div>
+      )}
+
+      {/* A day from the phone's Month view */}
+      {daySheet && (
+        <div className="modal-backdrop" onClick={() => setDaySheet(null)}>
+          <div className="modal-sheet space-y-2" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-extrabold">
+                {daySheet.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+              </h3>
+              <button className="icon-btn" onClick={() => setDaySheet(null)} aria-label="Close"><X size={20} /></button>
+            </div>
+            {daySheet.list.length === 0 && <p className="text-sm font-bold py-2" style={{ color: 'var(--muted)' }}>Nothing planned</p>}
+            {daySheet.list.map(e => e.extendedProps.holiday ? (
+              <div key={e.id} className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-extrabold" style={HOLIDAY_STYLE}>
+                <Flag size={15} className="shrink-0" />{e.title}
+              </div>
+            ) : (
+              <button key={`${e.id}-${e.startStr}`} className="w-full text-left rounded-[20px] py-3 px-4"
+                style={{ background: personTint(e.extendedProps.person, 0.76) }}
+                onClick={() => { setDaySheet(null); openEdit(e) }}>
+                <span className="block font-extrabold break-words">{e.extendedProps.rawTitle || e.title}</span>
+                <span className="block text-xs font-bold" style={{ color: personInk(e.extendedProps.person) }}>
+                  {e.allDay ? 'All day' : `${formatTime(e.start)}${e.end ? ` – ${formatTime(e.end)}` : ''}`} · {label(e.extendedProps.person || 'family')}
+                </span>
+              </button>
+            ))}
+            {meals.ready && !meals.error && (() => {
+              const date = fmtDay(daySheet.date)
+              const menu = meals.menus.find(m => m.date === date)
+              return (
+                <button className="w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold"
+                  style={{ background: '#f6f4f0' }}
+                  onClick={() => onOpenMeal(menu ? { menuId: menu.id } : { date })}>
+                  <Utensils size={16} className="shrink-0" />{menu ? `${menu.name} menu` : meals.plan[date] || 'Add dinner'}
+                </button>
+              )
+            })()}
+            <button className="btn btn-primary w-full !mt-4"
+              onClick={() => { const date = fmtDay(daySheet.date); setDaySheet(null); openNew({ startStr: `${date}T09:00` }) }}>
+              <Plus size={18} />Add event
+            </button>
+          </div>
         </div>
       )}
 
