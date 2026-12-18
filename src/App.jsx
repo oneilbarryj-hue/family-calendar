@@ -6,7 +6,8 @@ import TodoList from './TodoList'
 import BuyList from './BuyList'
 import Countdown from './Countdown'
 import Meals from './Meals'
-import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Timer, Utensils } from 'lucide-react'
+import Playroom from './Playroom'
+import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Timer, Utensils, Gamepad2 } from 'lucide-react'
 
 const NAV_ITEMS = [
   { key: 'calendar', label: 'Calendar', icon: CalendarIcon },
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
   { key: 'buylist', label: 'Buy List', icon: ShoppingCart },
   { key: 'meals', label: 'Meals', icon: Utensils },
   { key: 'countdown', label: 'Countdown', icon: Timer },
+  { key: 'play', label: 'Playroom', icon: Gamepad2 },
 ]
 
 export default function App() {
@@ -69,6 +71,7 @@ export default function App() {
         {activeNav === 'buylist' && <BuyList session={session} />}
         {activeNav === 'meals' && <Meals session={session} target={mealTarget} />}
         {activeNav === 'countdown' && <Countdown session={session} calendarEvents={calendarEvents} />}
+        {activeNav === 'play' && <Playroom />}
       </main>
 
       {/* Floating bottom bar: phones */}
