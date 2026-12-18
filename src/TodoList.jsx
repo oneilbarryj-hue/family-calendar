@@ -6,8 +6,9 @@ import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, us
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable'
 import SortableRow from './SortableRow'
 
-// Open to-dos in your own order; finished ones with the most recent first.
+// High-priority first, then in your own order; finished ones with the most recent first.
 const byPriority = (a, b) =>
+  Number(!!b.urgent) - Number(!!a.urgent) ||
   (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || a.created_at.localeCompare(b.created_at)
 const byCompleted = (a, b) =>
   (b.completed_at || b.created_at).localeCompare(a.completed_at || a.created_at)
@@ -17,6 +18,7 @@ export default function TodoList({ session }) {
   const [newText, setNewText] = useState('')
   const [newPerson, setNewPerson] = useState('family')
   const [newDue, setNewDue] = useState('')
+  const [newUrgent, setNewUrgent] = useState(false)
   const [filter, setFilter] = useState('all')
   const [editing, setEditing] = useState(null) // the to-do being changed
 
@@ -44,9 +46,11 @@ export default function TodoList({ session }) {
       due_date: newDue || null,
       completed: false,
       user_id: session.user.id,
+      ...(canFlag ? { urgent: newUrgent } : {}),
     })
     setNewText('')
     setNewDue('')
+    setNewUrgent(false)
     fetchTodos()
   }
 
@@ -67,6 +71,7 @@ export default function TodoList({ session }) {
       person: editing.person,
       due_date: editing.due_date || null,
       completed,
+      ...(canFlag ? { urgent: !!editing.urgent } : {}),
     }).eq('id', editing.id)
     setEditing(null)
     fetchTodos()
@@ -92,6 +97,8 @@ export default function TodoList({ session }) {
   const done = filtered.filter(t => t.completed).sort(byCompleted)
   // Dragging needs the columns added by supabase/todo-order.sql
   const canSort = todos.length > 0 && 'sort_order' in todos[0]
+  // The "!" flag needs the column added by supabase/todo-urgent.sql
+  const canFlag = todos.length > 0 && 'urgent' in todos[0]
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -100,6 +107,9 @@ export default function TodoList({ session }) {
 
   const reorder = async ({ active, over }) => {
     if (!over || active.id === over.id) return
+    // High-priority items stay above the rest, so they only reorder among themselves
+    const dragged = todos.find(t => t.id === active.id)
+    if (!!dragged?.urgent !== !!todos.find(t => t.id === over.id)?.urgent) return
     // Move within the whole open list, so a person filter doesn't scramble the others
     const all = todos.filter(t => !t.completed).sort(byPriority)
     const slots = all.map(t => t.sort_order)
@@ -121,6 +131,10 @@ export default function TodoList({ session }) {
             {todo.title}
           </p>
           <div className="flex items-center gap-2 mt-1">
+            {todo.urgent && !todo.completed && (
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full" aria-label="High priority"
+                style={{ background: 'var(--hi)', color: '#fff' }}>! High</span>
+            )}
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full"
               style={{ background: personTint(todo.person), color: personInk(todo.person) }}>
               {label(todo.person)}
@@ -164,6 +178,14 @@ export default function TodoList({ session }) {
               onChange={e => setNewText(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && addTodo()}
             />
+            {canFlag && (
+              <button type="button" onClick={() => setNewUrgent(!newUrgent)} aria-pressed={newUrgent}
+                aria-label="Mark as high priority" title="High priority"
+                className="btn shrink-0 !px-4 !text-lg"
+                style={newUrgent ? { background: 'var(--hi)', color: '#fff' } : { background: 'var(--soft)', color: 'var(--muted)' }}>
+                !
+              </button>
+            )}
             <button onClick={addTodo} aria-label="Add to-do"
               className="btn btn-primary shrink-0 !px-4">
               <Plus size={22} strokeWidth={3} />
@@ -243,6 +265,13 @@ export default function TodoList({ session }) {
             <label className="lbl mt-4" htmlFor="todo-due">Due date (optional)</label>
             <input id="todo-due" type="date" className="field" value={editing.due_date}
               onChange={e => setEditing({ ...editing, due_date: e.target.value })} />
+            {canFlag && (
+              <button type="button" className="btn w-full mt-4" aria-pressed={!!editing.urgent}
+                onClick={() => setEditing({ ...editing, urgent: !editing.urgent })}
+                style={editing.urgent ? { background: 'var(--hi)', color: '#fff' } : { background: 'var(--soft)', color: 'var(--soft-ink)' }}>
+                ! {editing.urgent ? 'High priority' : 'Mark as high priority'}
+              </button>
+            )}
             <div className="flex flex-wrap gap-2 mt-5">
               <button className="btn btn-primary" onClick={() => saveEdit()}>Save</button>
               {editing.completed && (
