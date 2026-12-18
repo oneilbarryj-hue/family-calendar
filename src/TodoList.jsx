@@ -132,8 +132,8 @@ export default function TodoList({ session }) {
           </p>
           <div className="flex items-center gap-2 mt-1">
             {todo.urgent && !todo.completed && (
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full" aria-label="High priority"
-                style={{ background: 'var(--hi)', color: '#fff' }}>! High</span>
+              <span className="text-xs font-bold w-5 h-5 inline-flex items-center justify-center rounded-full" role="img" aria-label="High priority"
+                style={{ background: 'var(--hi)', color: '#fff' }}>!</span>
             )}
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full"
               style={{ background: personTint(todo.person), color: personInk(todo.person) }}>
