@@ -1,36 +1,12 @@
 // Daily sudoku. The puzzle for a date is built from the date alone, so every
 // phone gets the same one with nothing stored anywhere.
 
+import { mulberry32, hashString, shuffle } from './seed.js'
+
 const ROW = Array.from({ length: 81 }, (_, i) => Math.floor(i / 9))
 const COL = Array.from({ length: 81 }, (_, i) => i % 9)
 const BOX = Array.from({ length: 81 }, (_, i) => Math.floor(ROW[i] / 3) * 3 + Math.floor(COL[i] / 3))
 const POP = Array.from({ length: 512 }, (_, m) => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n })
-
-function mulberry32(a) {
-  return () => {
-    a |= 0; a = (a + 0x6D2B79F5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function hashString(s) {
-  let h = 1779033703 ^ s.length
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 3432918353)
-    h = (h << 13) | (h >>> 19)
-  }
-  return h >>> 0
-}
-
-function shuffle(list, rng) {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]]
-  }
-  return list
-}
 
 function masksFor(board) {
   const rows = Array(9).fill(0), cols = Array(9).fill(0), boxes = Array(9).fill(0)

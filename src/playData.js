@@ -38,7 +38,13 @@ export async function saveScore({ game = 'sudoku', day, person, seconds, mistake
   return error && error.code !== '23505' ? error : null
 }
 
-// Streak, best time and wins for one person.
+// Best time for one person in one game.
+export const bestTime = (scores, person, game) => {
+  const t = scores.filter(s => s.person === person && s.game === game).map(s => s.seconds)
+  return t.length ? Math.min(...t) : null
+}
+
+// Streak (any daily game counts), games finished and fastest days for one person.
 export function statsFor(scores, person, today = dayKey()) {
   const mine = scores.filter(s => s.person === person)
   const days = new Set(mine.map(s => s.day))
@@ -53,16 +59,13 @@ export function statsFor(scores, person, today = dayKey()) {
     prev = d
   }
 
-  const fastest = (day) => Math.min(...scores.filter(s => s.day === day).map(s => s.seconds))
-  const wins = mine.filter(s => scores.filter(x => x.day === s.day).length > 1 && s.seconds === fastest(s.day)).length
-  const times = mine.map(s => s.seconds)
+  const sameGame = (s) => scores.filter(x => x.day === s.day && x.game === s.game)
+  const wins = mine.filter(s => sameGame(s).length > 1 && s.seconds === Math.min(...sameGame(s).map(x => x.seconds))).length
   return {
     streak,
     bestStreak: best,
     played: mine.length,
     wins,
-    bestTime: times.length ? Math.min(...times) : null,
-    avgTime: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
     doneToday: days.has(today),
   }
 }
