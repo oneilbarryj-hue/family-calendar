@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import { Plus, X, Trash2 } from 'lucide-react'
 import { COMMON_ITEMS } from './commonItems'
+import { celebrate } from './celebrate'
 
 const CATEGORIES = [
   { key: 'groceries', label: 'Groceries' },
@@ -78,7 +79,8 @@ export default function BuyList({ session }) {
     fetchItems()
   }
 
-  const toggleItem = async (item) => {
+  const toggleItem = async (item, el) => {
+    if (!item.completed) celebrate(el, unchecked.length === 1)
     await supabase.from('buy_list').update({ completed: !item.completed }).eq('id', item.id)
     fetchItems()
   }
@@ -185,7 +187,7 @@ export default function BuyList({ session }) {
 
           {unchecked.map(item => (
             <div key={item.id} className="card flex items-center gap-3 pl-4 pr-3 py-3.5">
-              <input type="checkbox" className="checkbox" checked={false} onChange={() => toggleItem(item)} />
+              <input type="checkbox" className="checkbox" checked={false} onChange={(e) => toggleItem(item, e.target)} />
               <p className="flex-1 text-[15px] font-medium break-words">{item.title}</p>
               <button onClick={() => deleteItem(item.id)} aria-label="Delete"
                 className="p-2 rounded-full" style={{ color: 'var(--faint)' }}>

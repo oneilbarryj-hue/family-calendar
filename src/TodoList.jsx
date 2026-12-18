@@ -5,6 +5,7 @@ import { PERSONS, label, personColor, personInk, personTint } from './theme'
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable'
 import SortableRow from './SortableRow'
+import { celebrate } from './celebrate'
 
 // High-priority first, then in your own order; finished ones with the most recent first.
 const byPriority = (a, b) =>
@@ -54,7 +55,8 @@ export default function TodoList({ session }) {
     fetchTodos()
   }
 
-  const toggleTodo = async (todo) => {
+  const toggleTodo = async (todo, el) => {
+    if (!todo.completed) celebrate(el, openCount === 1)
     await supabase.from('todos').update({ completed: !todo.completed }).eq('id', todo.id)
     fetchTodos()
   }
@@ -123,7 +125,7 @@ export default function TodoList({ session }) {
   const rowContents = (todo) => (
     <>
         <input type="checkbox" className="checkbox"
-          checked={todo.completed} onChange={() => toggleTodo(todo)} />
+          checked={todo.completed} onChange={(e) => toggleTodo(todo, e.target)} />
         <button type="button" className="flex-1 min-w-0 text-left" aria-label={`Edit ${todo.title}`}
           onClick={() => setEditing({ ...todo, due_date: todo.due_date ? todo.due_date.slice(0, 10) : '' })}>
           <p className="text-[15px] font-medium break-words"
