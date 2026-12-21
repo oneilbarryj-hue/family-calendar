@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Fragment } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
@@ -6,7 +6,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
 import { supabase } from './supabaseClient'
 import { fetchWeeklyWeather } from './weather'
-import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin, Utensils, Star, Flag } from 'lucide-react'
+import { Bell, BellOff, X, Plus, LogOut, SlidersHorizontal, MapPin, Utensils, Star, Flag, Hourglass } from 'lucide-react'
 import WeatherIcon from './WeatherIcon'
 import { useMealData } from './mealData'
 import { usHolidays } from './holidays'
@@ -73,6 +73,26 @@ function generateTimeOptions() {
 }
 const TIME_OPTIONS = generateTimeOptions()
 
+// Days left, for events marked to count down. Nothing once the day has passed.
+function countdownText(date) {
+  const today = new Date()
+  const days = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate())
+    - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000)
+  if (days < 0) return ''
+  return days === 0 ? 'Today!' : days === 1 ? '1 day' : `${days} days`
+}
+
+function CountdownBadge({ date, person }) {
+  const text = countdownText(date)
+  if (!text) return null
+  return (
+    <span className="inline-flex items-center gap-1 shrink-0 text-xs font-bold px-2.5 py-1 rounded-full tabular-nums"
+      style={{ background: '#fff', color: personInk(person) }}>
+      <Hourglass size={12} />{text}
+    </span>
+  )
+}
+
 function eventTimes(event) {
   const start = event.start ? new Date(event.start) : event.rrule ? new Date(event.rrule.dtstart) : null
   let end = null
@@ -121,7 +141,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const days = []
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i <= 365; i++) {
     const d = new Date(today)
     d.setDate(today.getDate() + i)
     days.push(d)
@@ -169,7 +189,9 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
     return weather[dateStr]
   }
 
-  // Show today always, and any other day that has something on it
+  // Show today always, and any other day in the next 30 that has something on it.
+  // Further out, only days with a countdown, and only the next date of a repeating one.
+  const counted = new Set()
   const sections = days
     .map((date, index) => ({
       date, index, dayEvents: getEventsForDay(date),
@@ -177,7 +199,13 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
       menu: meals.menus.find(m => m.date === fmtDay(date)),
       holidays: showHolidays ? HOLIDAYS.filter(h => h.date === fmtDay(date)) : [],
     }))
-    .filter(s => s.index === 0 || s.dayEvents.length > 0 || s.dinner || s.menu || s.holidays.length > 0)
+    .filter(s => {
+      const fresh = s.dayEvents.filter(e => e.extendedProps?.show_countdown && !counted.has(e.id))
+      fresh.forEach(e => counted.add(e.id))
+      if (s.index >= 30) return fresh.length > 0
+      return s.index === 0 || s.dayEvents.length > 0 || s.dinner || s.menu || s.holidays.length > 0
+    })
+  const firstLater = sections.find(s => s.index >= 30)?.index
 
   const dayTitle = (date, index) => {
     if (index === 0) return 'Today'
@@ -192,7 +220,9 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
           const isToday = index === 0
           const w = getWeatherForDay(date)
           return (
-            <section key={index} className="card p-4 md:p-5"
+            <Fragment key={index}>
+            {index === firstLater && <p className="lbl !mb-0 pt-2 pl-1 col-span-full">Counting down</p>}
+            <section className="card p-4 md:p-5"
               style={isToday ? { boxShadow: '0 0 0 2px var(--hi), var(--shadow-sm)' } : undefined}>
               {/* Day header */}
               <div className="flex items-center justify-between mb-3 cursor-pointer" onClick={() => onDateClick(date)}>
@@ -256,6 +286,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
                             )}
                           </div>
                         </div>
+                        {event.extendedProps?.show_countdown && <CountdownBadge date={date} person={person} />}
                         <span className="avatar w-8 h-8 text-xs" style={{ background: personColor(person), color: ink }}>
                           {getInitial(person)}
                         </span>
@@ -266,7 +297,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
               )}
 
               {/* Dinner */}
-              {showMeals && (
+              {showMeals && (index < 30 || dinner || menu) && (
                 <button
                   onClick={() => onOpenMeal(menu ? { menuId: menu.id } : { date: fmtDay(date) })}
                   className="mt-2 w-full text-left flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium transition active:scale-[0.99]"
@@ -276,6 +307,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
                 </button>
               )}
             </section>
+            </Fragment>
           )
         })}
       </div>
@@ -283,7 +315,7 @@ function AgendaView({ events, onEventClick, onDateClick, weather, onOpenMeal, sh
   )
 }
 
-export default function Calendar({ session, onEventsLoaded, onOpenMeal }) {
+export default function Calendar({ session, onOpenMeal }) {
   const [events, setEvents] = useState([])
   const [modalOpen, setModalOpen] = useState(false)
   const [filterPerson, setFilterPerson] = useState(null)
@@ -393,7 +425,6 @@ useEffect(() => {
       }
       expanded.push(eventObj)
     })
-    if (onEventsLoaded) onEventsLoaded(expanded)
     setEvents(expanded)
   }
 
@@ -937,7 +968,10 @@ useEffect(() => {
               <button key={`${e.id}-${e.startStr}`} className="w-full text-left rounded-[20px] py-3 px-4"
                 style={{ background: personTint(e.extendedProps.person, 0.76) }}
                 onClick={() => { setDaySheet(null); openEdit(e) }}>
-                <span className="block font-semibold break-words">{e.extendedProps.rawTitle || e.title}</span>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 font-semibold break-words">{e.extendedProps.rawTitle || e.title}</span>
+                  {e.extendedProps.show_countdown && <CountdownBadge date={e.start} person={e.extendedProps.person} />}
+                </span>
                 <span className="block text-xs font-medium" style={{ color: personInk(e.extendedProps.person) }}>
                   {e.allDay ? 'All day' : `${formatTime(e.start)}${e.end ? ` – ${formatTime(e.end)}` : ''}`} · {label(e.extendedProps.person || 'family')}
                 </span>
@@ -1189,7 +1223,7 @@ useEffect(() => {
             </div>
 
             <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: 'var(--soft)' }}>
-              <span className="text-sm font-semibold">Include in countdowns</span>
+              <span className="text-sm font-semibold">Count down the days</span>
               <Switch on={!!form.show_countdown} onChange={v => setForm({...form, show_countdown: v})} />
             </div>
 

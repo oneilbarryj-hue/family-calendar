@@ -2,26 +2,21 @@ import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 import Login from './Login'
 import Calendar from './Calendar'
-import TodoList from './TodoList'
-import BuyList from './BuyList'
-import Countdown from './Countdown'
+import Lists from './Lists'
 import Meals from './Meals'
 import Playroom from './Playroom'
-import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Timer, Utensils, Gamepad2 } from 'lucide-react'
+import { Calendar as CalendarIcon, ListChecks, Utensils, Gamepad2 } from 'lucide-react'
 
 const NAV_ITEMS = [
   { key: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { key: 'todo', label: 'To-Do', icon: CheckSquare },
-  { key: 'buylist', label: 'Buy List', icon: ShoppingCart },
+  { key: 'lists', label: 'Lists', icon: ListChecks },
   { key: 'meals', label: 'Meals', icon: Utensils },
-  { key: 'countdown', label: 'Countdown', icon: Timer },
   { key: 'play', label: 'Playroom', icon: Gamepad2 },
 ]
 
 export default function App() {
   const [session, setSession] = useState(null)
   const [activeNav, setActiveNav] = useState('calendar')
-  const [calendarEvents, setCalendarEvents] = useState([])
   const [mealTarget, setMealTarget] = useState(null) // the night or menu tapped on the calendar
 
   const goTo = (key) => { setMealTarget(null); setActiveNav(key) }
@@ -66,11 +61,9 @@ export default function App() {
 
       {/* Main content */}
       <main className="flex-1 flex flex-col overflow-hidden min-w-0">
-        {activeNav === 'calendar' && <Calendar session={session} onEventsLoaded={setCalendarEvents} onOpenMeal={openMeal} />}
-        {activeNav === 'todo' && <TodoList session={session} />}
-        {activeNav === 'buylist' && <BuyList session={session} />}
+        {activeNav === 'calendar' && <Calendar session={session} onOpenMeal={openMeal} />}
+        {activeNav === 'lists' && <Lists session={session} />}
         {activeNav === 'meals' && <Meals session={session} target={mealTarget} />}
-        {activeNav === 'countdown' && <Countdown session={session} calendarEvents={calendarEvents} />}
         {activeNav === 'play' && <Playroom />}
       </main>
 

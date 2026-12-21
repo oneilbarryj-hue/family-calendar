@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flame, Trophy, ChevronLeft, ChevronRight, Grid3x3, Search, SpellCheck, Brain, Check } from 'lucide-react'
+import { Flame, Trophy, ChevronLeft, ChevronRight, Grid3x3, Search, SpellCheck, Brain, Check, Palette } from 'lucide-react'
 import { label, personColor, personInk, personTint } from './theme'
 import { PLAYERS, bestTime, dayKey, fmtTime, saveScore, statsFor, useScores } from './playData'
 import { difficultyFor } from './sudokuGen'
@@ -11,6 +11,7 @@ import WordSearch from './WordSearch'
 import WordGuess from './WordGuess'
 import { missedWordGuess } from './wordGuessLogic'
 import MemoryMatch from './MemoryMatch'
+import Paint from './Paint'
 
 const plural = (n, one, many = `${one}es`) => `${n} ${n === 1 ? one : many}`
 
@@ -130,6 +131,14 @@ export default function Playroom() {
     reload()
   }
 
+  if (playing === 'paint') {
+    return (
+      <div className="flex-1 overflow-y-auto pb-36 md:pb-10">
+        <Paint person={me} onBack={() => setPlaying(null)} />
+      </div>
+    )
+  }
+
   if (playing && me) {
     const { Component } = gameOf(playing)
     return (
@@ -203,6 +212,19 @@ export default function Playroom() {
             )
           })}
           {!me && <p className="text-xs font-medium px-1" style={{ color: 'var(--muted)' }}>Pick who’s playing to start.</p>}
+        </div>
+
+        {/* Not a daily game: no timer, score or streak */}
+        <p className="lbl">Free play</p>
+        <div className="card p-4 mb-5 flex items-center gap-3">
+          <span className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>
+            <Palette size={24} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold">Paint</p>
+            <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>Draw anything you like</p>
+          </div>
+          <button className="btn btn-primary !py-2.5" onClick={() => setPlaying('paint')}>Open</button>
         </div>
 
         {/* Streaks */}

@@ -109,10 +109,8 @@ export default function BuyList({ session }) {
 
   return (
     <div className="flex-1 overflow-y-auto pb-36 md:pb-10">
-      <div className="max-w-3xl w-full mx-auto px-5 md:px-8 pt-6">
-        {/* Header */}
-        <h2 className="page-title">Buy List</h2>
-        <p className="text-sm font-medium mt-1 mb-5" style={{ color: 'var(--muted)' }}>
+      <div className="max-w-3xl w-full mx-auto px-5 md:px-8 pt-4">
+        <p className="text-sm font-medium mb-3 pl-1" style={{ color: 'var(--muted)' }}>
           {unchecked.length === 0 ? `Nothing needed in ${currentCat?.label}` : `${unchecked.length} to get in ${currentCat?.label}`}
         </p>
 
